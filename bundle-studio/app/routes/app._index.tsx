@@ -47,7 +47,7 @@ export default function Index() {
           )}
         </s-unordered-list>
         <s-paragraph>
-          This page verifies the store's access to the Shopify bundles platform.
+          This page verifies the store&apos;s access to the Shopify bundles platform.
           The bundle management UI is built in the next phases.
         </s-paragraph>
       </s-section>
