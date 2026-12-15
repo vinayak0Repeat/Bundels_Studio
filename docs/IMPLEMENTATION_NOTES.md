@@ -1,4 +1,4 @@
-# Bundle Studio — Implementation Notes (Phase 0)
+# Bundle Studio — Implementation Notes
 
 > Verified facts from the Phase 0 setup and eligibility spike, run on 2026-12-15.
 > Every API fact below was verified either against live docs at shopify.dev or by
@@ -117,7 +117,7 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
 | Options per bundle | 3 | app-side + platform |
 | Variants per bundle | **2048** (not 100) | app-side + platform |
 | Quantity per component | ≤ 2000 | **enforced server-side** (userError) + app-side |
-| Components minimum | 2 | app-side (a bundle needs ≥2 components; multipack = 1 product, qty > 1) |
+| Minimum bundle size | 2 total units | app-side (one component at quantity 2 is a valid multipack) |
 
 ## CLI notes (Windows)
 
@@ -148,3 +148,57 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
 - `publishablePublish` for Online Store publishing — Phase 3.
 - `read_orders` scope + `LineItemGroup` metrics — Phase 5.
 - Pre-existing store state to preserve: 3 bundles + "The Complete Snowboard" (5-variant product used by "Complete Rider Starter Pack"); "Pro Videographer Combo" from the Phase 6 test list does not exist yet.
+
+## Phase 1 — Backend bundle service
+
+Phase 1 implements the Admin API bundle service, local input validation, app bookkeeping records, and a development-only live test route. The live route is `/app/dev/bundle-test` and is available only when `NODE_ENV !== "production"`; it still requires `authenticate.admin(request)`.
+
+### Verified API behavior
+
+The following details were checked against the live Shopify Admin GraphQL API documentation on shopify.dev for API version 2026-10 and the dev-store probes recorded above:
+
+- [`productBundleCreate`](https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/productBundleCreate) creates bundles asynchronously. Poll the returned operation with [`productOperation`](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/productOperation).
+- [`ProductBundleOperation`](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/ProductBundleOperation) exposes `status`, `product`, and `userErrors`. Background `userErrors` must be checked after polling, including when status is `COMPLETE` and `product` is null.
+- [`ProductBundleUpdateInput`](https://shopify.dev/docs/api/admin-graphql/2026-10/input-objects/ProductBundleUpdateInput) requires `productId`; `title` and `components` are optional. A title-only update is valid. Supplying `components` replaces the complete component list.
+- [`Product.variantsCount`](https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Product) is a `Count`; read `.count`. Product images use `featuredMedia` (the old `featuredImage` field is deprecated).
+- Every component input requires `optionSelections` and must map every product option, including the implicit `Title: Default Title` option on single-variant products. An empty list is rejected.
+- The minimum-size rule is **at least 2 total units**, not at least 2 component entries. One product at quantity 2 is a valid multipack; one product at quantity 1 is invalid.
+- Repeated entries for the same product with the same mapped option names and values must be merged and their quantities summed before submission. Otherwise Shopify can fail asynchronously with an opaque `GENERIC_ERROR` (`#<ActiveModel::Errors:...>`). Repeated product entries with distinct option names/selections are supported.
+- A parent selector is produced only for a mapping with at least two selected values. A one-value mapping creates no selector. Value subsets are supported and read back with `selectionStatus` values of `SELECTED` or `DESELECTED`. Variant count is the product of the selected value counts.
+- A verified probe using one component at quantity 2 and selected values `[Ice, Dawn]` created one parent option with those two values, `variantsCount: 2`, price `1399.90`, and `DRAFT` status. New bundles are `DRAFT`; the default price is the sum of component prices when created.
+
+### Service API
+
+All functions below are in `bundle-studio/app/services/bundles.server.ts` and receive the Admin GraphQL client from `authenticate.admin(request)`.
+
+| Function | Input | Result |
+| --- | --- | --- |
+| `fetchProductsByIds(admin, productIds)` | Product GIDs | `Map<string, ComponentProductData>` with product title and all option IDs/names/values; missing products are omitted for validation to report. |
+| `createBundle(admin, { title, components, poll? })` | Title, component product GIDs, quantities, optional option selections, optional poll timing | `{ product, counts }` after local validation, create mutation, and async polling. New product is `DRAFT`. |
+| `updateBundle(admin, { productId, title?, components?, poll? })` | Bundle product GID and title and/or full replacement component list | `{ product, counts? }` after async polling. Title-only updates omit `components` and do not fetch product options. |
+| `pollBundleOperation(admin, operationId, poll?)` | Operation GID and optional timeout/interval | `{ product }` after status `COMPLETE`. |
+| `getBundle(admin, productId)` | Product GID | Live bundle detail (price, status, variant count, components, selected and all option values), or `null` if gone. |
+| `listBundles(admin, productIds)` | Product GIDs, typically from `BundleRecord` | Live summaries; queries chunks of at most 50 and skips deleted products. |
+| `deleteBundle(admin, productId)` | Bundle product GID | `{ deletedProductId }` after synchronous `productDelete`. |
+
+Validation helpers in `bundle-validation.server.ts` are pure functions: `normalizeComponents` fills missing option mappings, validates selections, merges identical duplicate entries, and disambiguates colliding parent option names; `computeBundleCounts` returns component/option/variant counts; `validateBundleInput` applies all rules and returns normalized components and counts. The current limits are 30 components, 3 parent options, 2048 variants, 2000 units per component, and 2 total units minimum.
+
+Expected error classes in `bundle-domain.server.ts` are `BundleValidationError` (local issues, before mutation), `BundleUserError` (Shopify mutation or background user errors), `BundleOperationTimeoutError` (poll timeout), `BundleOperationError` (missing operation/product or invalid operation request), and `BundleGraphQLError` (transport or top-level GraphQL errors).
+
+### BundleRecord bookkeeping
+
+`prisma/schema.prisma` defines `BundleRecord` with `shop`, unique `productId`, `title`, `status`, and timestamps. The bundle's components, options, prices, and variants remain in Shopify and are read live. `bundle-records.server.ts` provides `upsertBundleRecord`, `getBundleRecord`, `listBundleRecordIds`, and `deleteBundleRecord`. The `add_bundle_record` migration adds the table and indexes; product IDs are globally unique in this model.
+
+### Verification and live harness
+
+Run unit tests and typecheck from `bundle-studio/`:
+
+```powershell
+npx vitest run
+npm run typecheck
+npm run lint
+```
+
+Lint can be omitted only if the app package has no `lint` script (the current package does define one).
+
+For a live test, start `npm run dev`, open the embedded Bundle Studio app in the Shopify admin, and navigate to `/app/dev/bundle-test`. Both actions require the active authenticated admin session and use live app Admin API credentials. “Run fixed bundle round trip” looks up Liquid and Oxygen by title, creates and polls a two-product bundle, reads it, changes the title only, replaces components with Liquid x2, reads and lists it, then deletes it and confirms both the Shopify product and `BundleRecord` are gone. “Run multipack price check” creates Liquid x2 and checks the parent price equals twice Liquid's current variant price. Both scenarios delete the temporary product in a `finally` cleanup path. They do not edit existing products or the three pre-existing first-party bundles.
