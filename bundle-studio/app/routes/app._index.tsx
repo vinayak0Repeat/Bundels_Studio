@@ -1,56 +1,167 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
+import { Link, useLoaderData, useNavigation } from "react-router";
 import { authenticate } from "../shopify.server";
+import { deleteBundleRecord, listBundleRecordIds } from "../services/bundle-records.server";
+import { listBundles } from "../services/bundles.server";
+import type { BundleProductSummary } from "../services/bundles.server";
+import styles from "../components/bundle-list.module.css";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { admin } = await authenticate.admin(request);
-
-  const response = await admin.graphql(
-    `#graphql
-    query BundlesFeature {
-      shop {
-        features {
-          bundles {
-            eligibleForBundles
-            ineligibilityReason
-            sellsBundles
-          }
-        }
-      }
-    }`,
-  );
-  const responseJson = await response.json();
-
-  return {
-    bundlesFeature: responseJson.data!.shop!.features!.bundles!,
+interface BundlesFeatureResponse {
+  data?: {
+    shop?: {
+      currencyCode?: string;
+      features?: {
+        bundles?: { eligibleForBundles: boolean; ineligibilityReason: string | null };
+      };
+    };
   };
-};
+  errors?: { message: string }[];
+}
 
-export default function Index() {
-  const { bundlesFeature } = useLoaderData<typeof loader>();
+export async function loader({ request }: LoaderFunctionArgs) {
+  const { admin, session } = await authenticate.admin(request);
+  try {
+    const response = await admin.graphql(
+      `#graphql
+        query BundleStudioHome {
+          shop {
+            currencyCode
+            features {
+              bundles { eligibleForBundles ineligibilityReason }
+            }
+          }
+        }`,
+    );
+    const body = (await response.json()) as BundlesFeatureResponse;
+    if (body.errors?.length) {
+      throw new Error(body.errors.map((error) => error.message).join(" | "));
+    }
+    const shop = body.data?.shop;
+    if (!shop?.features?.bundles) throw new Error("Shopify did not return bundle eligibility.");
+
+    const ids = await listBundleRecordIds(session.shop);
+    const bundles = await listBundles(admin, ids);
+    const liveIds = new Set(bundles.map((bundle) => bundle.id));
+    const staleIds = ids.filter((id) => !liveIds.has(id));
+    await Promise.all(staleIds.map((id) => deleteBundleRecord(session.shop, id)));
+
+    return {
+      bundles,
+      currencyCode: shop.currencyCode ?? "USD",
+      eligible: shop.features.bundles.eligibleForBundles,
+      ineligibilityReason: shop.features.bundles.ineligibilityReason,
+      error: null,
+      productsUrl: productsListUrl(session.shop),
+    };
+  } catch (error) {
+    return {
+      bundles: [] as BundleProductSummary[],
+      currencyCode: "USD",
+      eligible: false,
+      ineligibilityReason: null,
+      error: error instanceof Error ? error.message : "Bundles could not be loaded.",
+      productsUrl: productsListUrl(session.shop),
+    };
+  }
+}
+
+function productsListUrl(shop: string) {
+  const storeSlug = shop.replace(/\.myshopify\.com$/i, "");
+  return `https://admin.shopify.com/store/${encodeURIComponent(storeSlug)}/products?query=bundles%3Atrue`;
+}
+
+function formatPrice(price: string | null, currencyCode: string) {
+  if (price === null) return "—";
+  const amount = Number(price);
+  if (!Number.isFinite(amount)) return price;
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: currencyCode,
+    }).format(amount);
+  } catch {
+    return `${price} ${currencyCode}`;
+  }
+}
+
+function productRouteId(productId: string) {
+  return productId.split("/").at(-1) ?? productId;
+}
+
+export default function BundlesHome() {
+  const data = useLoaderData<typeof loader>();
+  const navigation = useNavigation();
+  const isLoading = navigation.state === "loading";
 
   return (
-    <s-page heading="Bundle Studio">
-      <s-section heading="Store bundles eligibility">
-        <s-unordered-list>
-          <s-list-item>
-            Eligible for bundles:{" "}
-            <s-text tone={bundlesFeature.eligibleForBundles ? "success" : "critical"}>
-              {String(bundlesFeature.eligibleForBundles)}
-            </s-text>
-          </s-list-item>
-          <s-list-item>Sells bundles: {String(bundlesFeature.sellsBundles)}</s-list-item>
-          {bundlesFeature.ineligibilityReason && (
-            <s-list-item>
-              Ineligibility reason: {bundlesFeature.ineligibilityReason}
-            </s-list-item>
-          )}
-        </s-unordered-list>
-        <s-paragraph>
-          This page verifies the store&apos;s access to the Shopify bundles platform.
-          The bundle management UI is built in the next phases.
-        </s-paragraph>
-      </s-section>
+    <s-page heading="Bundles">
+      <s-button slot="secondary-actions" href={data.productsUrl} target="_top">
+        View in product list
+      </s-button>
+      <s-button slot="primary-action" href="/app/bundles/new" variant="primary" disabled={!data.eligible}>
+        Create bundle
+      </s-button>
+
+      {!data.eligible && (
+        <s-banner tone="warning" heading="Bundles are unavailable for this store">
+          {data.ineligibilityReason ?? "This store is not currently eligible to create bundles."}
+        </s-banner>
+      )}
+      {data.error && (
+        <s-banner tone="critical" heading="Bundles could not be loaded">
+          {data.error}
+        </s-banner>
+      )}
+      {isLoading && <s-spinner accessibilityLabel="Loading bundles" />}
+
+      {!data.error && data.bundles.length === 0 && !isLoading && (
+        <s-section>
+          <div className={styles.emptyState}>
+            <div className={styles.emptyMark} aria-hidden="true">▧</div>
+            <h2>Create a bundle to get started</h2>
+            <p>Group products and sell them as a bundle to offer more value to customers.</p>
+            <s-button href="/app/bundles/new" variant="primary" disabled={!data.eligible}>
+              Create bundle
+            </s-button>
+          </div>
+        </s-section>
+      )}
+
+      {!data.error && data.bundles.length > 0 && (
+        <s-section>
+          <div className={styles.bundleList} aria-label="Your bundles">
+            <div className={`${styles.bundleRow} ${styles.listHeader}`}>
+              <span>Product</span>
+              <span>Price</span>
+              <span>Status</span>
+              <span>Inventory</span>
+            </div>
+            {data.bundles.map((bundle) => (
+              <Link
+                className={styles.bundleRow}
+                to={`/app/bundles/${encodeURIComponent(productRouteId(bundle.id))}`}
+                key={bundle.id}
+              >
+                <span className={styles.productCell}>
+                  {bundle.imageUrl ? (
+                    <img src={bundle.imageUrl} alt="" />
+                  ) : (
+                    <span className={styles.imagePlaceholder} aria-hidden="true">▧</span>
+                  )}
+                  <strong>{bundle.title}</strong>
+                </span>
+                <span>{formatPrice(bundle.price, data.currencyCode)}</span>
+                <span>
+                  <s-badge tone={bundle.status === "ACTIVE" ? "success" : "warning"}>
+                    {bundle.status === "ACTIVE" ? "Active" : "Draft"}
+                  </s-badge>
+                </span>
+                <span>Bundle with {bundle.variantsCount} variants</span>
+              </Link>
+            ))}
+          </div>
+        </s-section>
+      )}
     </s-page>
   );
 }

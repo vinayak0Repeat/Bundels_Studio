@@ -1,0 +1,116 @@
+.editorGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 0.9fr);
+  gap: 1rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+
+.mainColumn,
+.summaryColumn {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.componentList {
+  margin-top: 1rem;
+  border-top: 1px solid #e1e3e5;
+}
+
+.componentRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid #e1e3e5;
+}
+
+.componentIdentity,
+.componentFields {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.componentIdentity {
+  flex: 1;
+}
+
+.componentIdentity img,
+.imagePlaceholder {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: 0 0 3.5rem;
+  border-radius: 0.5rem;
+  object-fit: cover;
+  background: #f1f2f3;
+}
+
+.imagePlaceholder {
+  display: grid;
+  place-items: center;
+  color: #6d7175;
+  font-size: 1.25rem;
+}
+
+.componentIdentity strong,
+.componentIdentity small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.componentIdentity small {
+  margin-top: 0.2rem;
+  color: #61666a;
+}
+
+.componentFields {
+  justify-content: flex-end;
+}
+
+.componentFields s-number-field {
+  width: 6.5rem;
+}
+
+.counters {
+  margin: 1rem 0;
+  padding-inline-start: 1.25rem;
+  line-height: 1.8;
+}
+
+.validation {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border-inline-start: 3px solid #b42318;
+  background: #fff4f2;
+  color: #5c1a14;
+}
+
+.validation ul {
+  margin-bottom: 0;
+  padding-inline-start: 1.2rem;
+}
+
+.priceHint,
+.emptyComponents {
+  color: #61666a;
+}
+
+@media (max-width: 760px) {
+  .editorGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .componentRow {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .componentFields {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

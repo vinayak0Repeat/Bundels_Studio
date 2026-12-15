@@ -1,0 +1,103 @@
+.emptyState {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: clamp(2rem, 8vw, 5rem) 1.5rem;
+  text-align: center;
+}
+
+.emptyState h2,
+.emptyState p {
+  margin: 0;
+}
+
+.emptyState p {
+  max-width: 32rem;
+  color: #61666a;
+}
+
+.emptyMark,
+.imagePlaceholder {
+  display: grid;
+  place-items: center;
+  color: #5c5f62;
+  background: #f1f2f3;
+}
+
+.emptyMark {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 0.5rem;
+  border-radius: 0.75rem;
+  font-size: 1.5rem;
+}
+
+.bundleList {
+  display: grid;
+}
+
+.bundleRow {
+  display: grid;
+  grid-template-columns: minmax(14rem, 2fr) minmax(6rem, 0.7fr) minmax(5rem, 0.65fr) minmax(10rem, 1fr);
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+  padding: 0.9rem 0.5rem;
+  border-bottom: 1px solid #e1e3e5;
+  color: inherit;
+  text-decoration: none;
+}
+
+.bundleRow:last-child {
+  border-bottom: 0;
+}
+
+a.bundleRow:hover {
+  background: #f6f6f7;
+}
+
+a.bundleRow:focus-visible {
+  outline: 2px solid #005bd3;
+  outline-offset: -2px;
+}
+
+.listHeader {
+  padding-top: 0;
+  color: #61666a;
+  font-size: 0.875rem;
+}
+
+.productCell {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.productCell strong {
+  overflow-wrap: anywhere;
+}
+
+.productCell img,
+.imagePlaceholder {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 2.75rem;
+  border-radius: 0.45rem;
+  object-fit: cover;
+}
+
+@media (max-width: 760px) {
+  .listHeader {
+    display: none;
+  }
+
+  .bundleRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.45rem 0.75rem;
+  }
+
+  .productCell {
+    grid-column: 1 / -1;
+  }
+}
