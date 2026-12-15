@@ -202,3 +202,42 @@ npm run lint
 Lint can be omitted only if the app package has no `lint` script (the current package does define one).
 
 For a live test, start `npm run dev`, open the embedded Bundle Studio app in the Shopify admin, and navigate to `/app/dev/bundle-test`. Both actions require the active authenticated admin session and use live app Admin API credentials. “Run fixed bundle round trip” looks up Liquid and Oxygen by title, creates and polls a two-product bundle, reads it, changes the title only, replaces components with Liquid x2, reads and lists it, then deletes it and confirms both the Shopify product and `BundleRecord` are gone. “Run multipack price check” creates Liquid x2 and checks the parent price equals twice Liquid's current variant price. Both scenarios delete the temporary product in a `finally` cleanup path. They do not edit existing products or the three pre-existing first-party bundles.
+
+## Phase 2 — Embedded Admin UI
+
+Phase 2 adds the merchant-facing create, list, edit, and delete flow inside the embedded app. All loaders and actions call `authenticate.admin(request)`; Admin API clients and access tokens stay on the server. No runtime or UI dependencies were added.
+
+### Routes and data flow
+
+| Route | Behavior |
+| --- | --- |
+| `/app` (`app/routes/app._index.tsx`) | Loads the current shop's `BundleRecord` IDs, hydrates them with `listBundles`, removes stale records whose Shopify product is gone, and renders the bundle list or empty state. It reads `shop.features.bundles` and the shop currency. |
+| `/app/bundles/new` (`app/routes/app.bundles.new.tsx`) | Opens the App Bridge product picker, previews validation/counts, then calls `createBundle` and `upsertBundleRecord`. On success, App Bridge opens the new product in Shopify admin so the merchant can set its price, status, and media. |
+| `/app/bundles/:id` (`app/routes/app.bundles.$id.tsx`) | Verifies the product ID belongs to the current shop's `BundleRecord`, loads it with `getBundle`, and fetches current component options. Save calls `updateBundle`; if components are unchanged, the form omits them so the service performs a title-only update. Changed components are submitted as a full replacement. Delete calls `deleteBundle`, removes the record, and returns to `/app`. A missing Shopify product is shown as a stale record that can be removed. |
+
+The home page's “View in product list” link uses Shopify's `bundles:true` product search filter from the [Admin API products query](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/products). The list displays a thumbnail, live title/price/status, and `Bundle with N variants`. First-party bundles that do not have Bundle Studio records are not imported into this app-owned list.
+
+### Form behavior and decisions
+
+- The existing Polaris web components are used for headings, sections, fields, badges, buttons, banners, and the delete confirmation modal. The App Bridge [resource picker](https://shopify.dev/docs/api/app-bridge-library/apis/resource-picker) selects up to 30 products and returns product IDs, titles, images, and options. The picker is preselected during edits; duplicate component entries already present in a bundle are retained when the picker selection is unchanged.
+- New products default to quantity 1 and all values of every option selected. The shared `previewBundleDraft` calls the existing `normalizeComponents`, `computeBundleCounts`, and `validateBundleInput` logic so client previews use the same limits and selection math as the service. Server actions still fetch authoritative product option data and revalidate before mutating Shopify.
+- Option names use `<Product title> (<Option name>)` for real product options. A read-only query of the existing “Complete Rider Starter Pack” confirmed the parent option `The Complete Snowboard (Color)` and all five values selected. Single-variant products keep their implicit `Title` mapping without a buyer-facing selector.
+- The form shows live counters for 30 products, 3 parent options, and 2048 variants. Validation issues appear beside the form summary; a one-product, quantity-1 bundle is rejected before a create request. Quantity fields accept integers from 1 through 2000.
+- Creation waits for the existing async service operation to complete, writes a `BundleRecord`, then invokes the App Bridge [edit intent](https://shopify.dev/docs/api/app-bridge-library/apis/intents) for the Shopify product. Price/status/media editing stays on Shopify's product page.
+- Edit preserves existing selected option values. The Phase 2 form does not edit selected option values, combine options, create quantity options, or duplicate a product; those remain Phase 3 work. If a bundle already uses Shopify's `quantityOption`, the UI allows title-only saves and disables component replacement to avoid flattening that composition into a fixed quantity.
+- Unsaved changes are handled by React Router's navigation blocker plus the browser's reload/leave warning. Delete requires an explicit Polaris modal confirmation. Shopify `userErrors` are returned from actions and displayed with their original message.
+- Empty bundles show the requested start state. Eligibility is kept out of the normal page chrome and appears as a warning banner only when the shop cannot create bundles. Loading, resource-picker, save, stale-record, and server-error states have explicit UI.
+
+The pure browser-safe modules `bundle-domain.ts` and `bundle-validation.ts` hold the shared types and validation implementation; the pre-existing `.server.ts` import paths remain as re-exports for backend callers. `bundle-form.shared.ts` maps editor state to service inputs and calculates the live preview. Unit tests cover this mapping, preserved option selections, one-unit validation, and the empty-form counter value.
+
+### Phase 2 verification
+
+Run from `bundle-studio/`:
+
+```powershell
+npm run typecheck
+npx vitest run
+npm run lint
+```
+
+The app-owned list only includes products created/registered by Bundle Studio. Merchants must visit each created Shopify product page to set a selling price, activate the product, and manage its media. The product list link is filtered with Shopify's documented `bundles:true` query syntax.
