@@ -32,3 +32,18 @@ model Session {
   refreshToken        String?
   refreshTokenExpires DateTime?
 }
+
+// Bundle Studio bookkeeping only. The bundle parent product, its components
+// and options live in Shopify and are always read live from the Admin API.
+model BundleRecord {
+  id        String   @id @default(cuid())
+  shop      String
+  // GID of the bundle parent product (gid://shopify/Product/...).
+  productId String   @unique
+  title     String
+  status    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([shop])
+}
