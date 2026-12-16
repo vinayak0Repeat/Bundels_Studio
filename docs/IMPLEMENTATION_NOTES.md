@@ -1,4 +1,4 @@
-# Bundle Studio — Implementation Notes
+# Bundle Studio â€” Implementation Notes
 
 > Verified facts from the Phase 0 setup and eligibility spike, run on 2026-12-15.
 > Every API fact below was verified either against live docs at shopify.dev or by
@@ -10,12 +10,12 @@
 | --- | --- |
 | Shopify CLI | 5.2.4 (global npm install) |
 | Node / npm | 24.13.0 / 11.6.2 (Windows 10, Git Bash) |
-| Template | `shopify app init` → **React Router** template, TypeScript flavor, npm |
-| App name / directory | "Bundle Studio" → `bundle-studio/` subdir of this repo |
-| Org / store | 0Repeat (ID 225908285) / `barcode-studio-dev.myshopify.com` (dev store, plan "Basic App Development" — **not Plus**) |
+| Template | `shopify app init` â†’ **React Router** template, TypeScript flavor, npm |
+| App name / directory | "Bundle Studio" â†’ `bundle-studio/` subdir of this repo |
+| Org / store | 0Repeat (ID 225908285) / `barcode-studio-dev.myshopify.com` (dev store, plan "Basic App Development" â€” **not Plus**) |
 | Admin GraphQL API version | **2026-10** (current latest stable; set via `ApiVersion.October26` in `app/shopify.server.ts`) |
 | Webhook API version (toml) | 2027-01 (template default, kept) |
-| Access scopes | `read_products,write_products,write_publications` — **auto-granted** by the dev store during `shopify app dev` |
+| Access scopes | `read_products,write_products,write_publications` â€” **auto-granted** by the dev store during `shopify app dev` |
 | Template tweaks | Removed demo metafields/metaobjects/events subscription and demo pages; app home shows `shop.features.bundles` |
 
 ## THE critical result: Plus is NOT required
@@ -23,20 +23,20 @@
 - `shop.features.bundles { eligibleForBundles, ineligibilityReason, sellsBundles }` returned
   `eligibleForBundles: true`, `ineligibilityReason: null`, `sellsBundles: true` on the
   **non-Plus** "Basic App Development" dev store.
-- `productBundleCreate` succeeded end-to-end on that store (create → poll → read back → delete).
+- `productBundleCreate` succeeded end-to-end on that store (create â†’ poll â†’ read back â†’ delete).
 - The research doc's unresolved risk ("does the bundles product API need Shopify Plus?") is
   settled: **no**. The only requirement is "the shop must have access to bundles feature"
   (the eligibility flag), which this dev store has.
 
 ## Spike procedure and results (run via `shopify store execute`)
 
-1. **Eligibility query** — `shop { features { bundles { eligibleForBundles ineligibilityReason sellsBundles } } }` → eligible, no reason. (`sellsBundles: true` because the store already had 3 bundles created earlier via the first-party Bundles app: "Alpine Trio Collection Set.", "Complete Rider Starter Pack", "Liquid Snowboard Twin Pack".)
+1. **Eligibility query** â€” `shop { features { bundles { eligibleForBundles ineligibilityReason sellsBundles } } }` â†’ eligible, no reason. (`sellsBundles: true` because the store already had 3 bundles created earlier via the first-party Bundles app: "Alpine Trio Collection Set.", "Complete Rider Starter Pack", "Liquid Snowboard Twin Pack".)
 2. **productBundleCreate** with 2 single-variant components:
    - "The Collection Snowboard: Liquid" (`gid://shopify/Product/15454930829540`, variant price 749.95)
    - "The Collection Snowboard: Oxygen" (`gid://shopify/Product/15454930632932`, variant price 1025.00)
-3. **Poll `productOperation(id:)`** with `... on ProductBundleOperation { id status product { id title } userErrors { field message code } }` → `CREATED` on mutation return, `COMPLETE` on first poll (~3 s later). Created product `gid://shopify/Product/15588354261220`.
-4. **Read back `Product.bundleComponents`** → status **DRAFT**, one variant "Default Title" priced **1774.95 = 749.95 + 1025.00**, both components present with quantity 1.
-5. **Cleanup** — `productDelete` (synchronous by default) → `deletedProductId` returned; product gone. ✔
+3. **Poll `productOperation(id:)`** with `... on ProductBundleOperation { id status product { id title } userErrors { field message code } }` â†’ `CREATED` on mutation return, `COMPLETE` on first poll (~3 s later). Created product `gid://shopify/Product/15588354261220`.
+4. **Read back `Product.bundleComponents`** â†’ status **DRAFT**, one variant "Default Title" priced **1774.95 = 749.95 + 1025.00**, both components present with quantity 1.
+5. **Cleanup** â€” `productDelete` (synchronous by default) â†’ `deletedProductId` returned; product gone. âœ”
 
 ## Verified API facts (Admin GraphQL 2026-10)
 
@@ -52,13 +52,13 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
 ```
 
 - `ProductBundleCreateInput`: `title: String!`, `components: [[ProductBundleComponentInput!]!]!`,
-  `consolidatedOptions: [[ProductBundleConsolidatedOptionInput!]]` (optional — this is the
+  `consolidatedOptions: [[ProductBundleConsolidatedOptionInput!]]` (optional â€” this is the
   "Combine options with matching names" feature; needed in Phase 3).
 - `ProductBundleComponentInput`: `productId: ID!`, `quantity: Int` (optional, **cannot exceed 2000**),
-  `optionSelections: [...]!` — **required, non-null list**, and `quantityOption` (optional; mutually exclusive with `quantity`).
-- `ProductBundleComponentOptionSelectionInput`: all three fields required —
+  `optionSelections: [...]!` â€” **required, non-null list**, and `quantityOption` (optional; mutually exclusive with `quantity`).
+- `ProductBundleComponentOptionSelectionInput`: all three fields required â€”
   `componentOptionId: ID!` (option on the component product), `name: String!` (name to give the option on the parent), `values: [String!]!`.
-- **GOTCHA — every component must map ALL of its product's options, including the implicit `Title`
+- **GOTCHA â€” every component must map ALL of its product's options, including the implicit `Title`
   option that single-variant products have.** An empty `optionSelections: []` array is **rejected**
   (even for products whose only option is the implicit "Title: Default Title"):
   > `Mapping of components targeting products need to map all of the options of the product. Missing or invalid options found for components targeting product_ids [...].`
@@ -66,25 +66,25 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
   and build one `optionSelections` entry per option, with all (or the chosen) values.
 - Correct input for a single-variant ("Title: Default Title") component:
   `optionSelections: [{ componentOptionId: <Title option GID>, name: "Title", values: ["Default Title"] }]`
-  → read back as `componentOption: Title`, `parentOption: null` (no buyer-facing selector), `selectionStatus: SELECTED`.
+  â†’ read back as `componentOption: Title`, `parentOption: null` (no buyer-facing selector), `selectionStatus: SELECTED`.
 - Quantity > 2000 is rejected before background work: `productBundleOperation: null` + userError
-  "Quantity cannot be greater than 2000…" (per docs; not re-tested).
+  "Quantity cannot be greater than 2000â€¦" (per docs; not re-tested).
 - Requires `write_products` + eligible shop.
 
 ### Async operation polling
 
 - Mutation returns `ProductBundleOperation` with `status: CREATED`.
 - Poll: `query($id: ID!) { productOperation(id: $id) { ... on ProductBundleOperation { id status product { id title } userErrors { field message code } } } }`
-- Status observed: `CREATED` → `COMPLETE` (~seconds). Read the created/updated product from `product`; check `userErrors` on the operation for background failures.
+- Status observed: `CREATED` â†’ `COMPLETE` (~seconds). Read the created/updated product from `product`; check `userErrors` on the operation for background failures.
 
 ### productBundleUpdate (verified from docs, exercised in Phase 1)
 
-- `ProductBundleUpdateInput`: `productId: ID!`, `title`, `components` — **full replacement semantics**.
-- Same async payload (`productBundleOperation` + `userErrors`). Deleted parent → `productBundleOperation: null` + "Product does not exist" userError.
+- `ProductBundleUpdateInput`: `productId: ID!`, `title`, `components` â€” **full replacement semantics**.
+- Same async payload (`productBundleOperation` + `userErrors`). Deleted parent â†’ `productBundleOperation: null` + "Product does not exist" userError.
 
 ### Reading bundles
 
-`Product.bundleComponents(first:)` → `ProductBundleComponent` (requires `read_products`):
+`Product.bundleComponents(first:)` â†’ `ProductBundleComponent` (requires `read_products`):
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -97,16 +97,16 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
 
 ### productDelete
 
-- `productDelete(input: ProductDeleteInput!)` — `synchronous: Boolean` defaults **true**; sync mode returns `deletedProductId` directly. Used for spike cleanup; worked.
+- `productDelete(input: ProductDeleteInput!)` â€” `synchronous: Boolean` defaults **true**; sync mode returns `deletedProductId` directly. Used for spike cleanup; worked.
 
 ### Store eligibility object
 
-- `shop.features.bundles { eligibleForBundles: Boolean!, ineligibilityReason: String, sellsBundles: Boolean! }` — no scope beyond standard admin access; the app home page queries it live.
+- `shop.features.bundles { eligibleForBundles: Boolean!, ineligibilityReason: String, sellsBundles: Boolean! }` â€” no scope beyond standard admin access; the app home page queries it live.
 
 ## Observed default behaviors (matching the research doc's corrections)
 
 1. New bundle product status = **DRAFT** (must be set Active and published separately).
-2. Default bundle price = **sum of component prices at creation time** (749.95 + 1025.00 → 1774.95). Later component price changes do not propagate (per docs; consistent with the first-party app).
+2. Default bundle price = **sum of component prices at creation time** (749.95 + 1025.00 â†’ 1774.95). Later component price changes do not propagate (per docs; consistent with the first-party app).
 3. Read-back shape of an app-created bundle is identical to a first-party-app-created bundle (compared against the pre-existing "Alpine Trio Collection Set.").
 
 ## Limits (consolidated; corrections from the task brief confirmed against first-party UI wording)
@@ -116,7 +116,7 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
 | Components per bundle | 30 products | app-side validation (Phase 1) |
 | Options per bundle | 3 | app-side + platform |
 | Variants per bundle | **2048** (not 100) | app-side + platform |
-| Quantity per component | ≤ 2000 | **enforced server-side** (userError) + app-side |
+| Quantity per component | â‰¤ 2000 | **enforced server-side** (userError) + app-side |
 | Minimum bundle size | 2 total units | app-side (one component at quantity 2 is a valid multipack) |
 
 ## CLI notes (Windows)
@@ -124,9 +124,9 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
 - `shopify store execute -s <store> --query-file <file> --variable-file <file> --allow-mutations --output-file <file>` is the reliable non-interactive way to run Admin GraphQL (mutations require `--allow-mutations`).
 - CLI sessions live in `%APPDATA%\shopify-cli-kit-nodejs\...`; `shopify auth login --alias <email>` reuses/refreshes an existing session without a browser round-trip.
 - The app template rejects curl requests to `/auth` and `/app` with **410 Gone** (bot detection via `isbot`); use a browser User-Agent when probing, or test only status codes.
-- `shopify app dev` probe may print "App hasn't started in time, giving up" on slow first compile (Prisma migrate + Vite optimize); the dev server continues running behind it — verify with `curl` instead.
+- `shopify app dev` probe may print "App hasn't started in time, giving up" on slow first compile (Prisma migrate + Vite optimize); the dev server continues running behind it â€” verify with `curl` instead.
 
-## App-side verification (from the app's own credentials) — DONE
+## App-side verification (from the app's own credentials) â€” DONE
 
 - The app was installed via the dev preview URL (browser OAuth completed by the merchant).
   The app home page loaded embedded in the admin and showed `eligibleForBundles: true`,
@@ -135,21 +135,21 @@ mutation ProductBundleCreate($input: ProductBundleCreateInput!) {
   app's Prisma DB. Shopify normalized the granted scopes to **`write_products,write_publications`**
   (`read_products` is implied by `write_products`).
 - Full round trip **with the app's own access token** (script reads the token from the session DB
-  at runtime; never hardcoded): `productBundleCreate` (2 components) → `productOperation` poll →
-  `COMPLETE` on first poll → read back (`status: DRAFT`, price **1774.95** = sum of components,
+  at runtime; never hardcoded): `productBundleCreate` (2 components) â†’ `productOperation` poll â†’
+  `COMPLETE` on first poll â†’ read back (`status: DRAFT`, price **1774.95** = sum of components,
   both components with `optionSelections` `Title/Default Title`, `parentOption: null`,
-  `selectionStatus: SELECTED`, `quantityOption: null`) → `productDelete` → product gone.
+  `selectionStatus: SELECTED`, `quantityOption: null`) â†’ `productDelete` â†’ product gone.
   **Result: ROUND TRIP PASS.** The app's scopes suffice; no extra scope needed for bundles.
 
 ## Open items / decisions for later phases
 
-- `consolidatedOptions` input (combine options with matching names) — needed for Phase 3; not yet exercised.
-- `ProductBundleComponentQuantityOptionInput` (add quantity as an option) — Phase 3; input shape to be verified then.
-- `publishablePublish` for Online Store publishing — Phase 3.
-- `read_orders` scope + `LineItemGroup` metrics — Phase 5.
+- `consolidatedOptions` input (combine options with matching names) â€” needed for Phase 3; not yet exercised.
+- `ProductBundleComponentQuantityOptionInput` (add quantity as an option) â€” Phase 3; input shape to be verified then.
+- `publishablePublish` for Online Store publishing â€” Phase 3.
+- `read_orders` scope + `LineItemGroup` metrics â€” Phase 5.
 - Pre-existing store state to preserve: 3 bundles + "The Complete Snowboard" (5-variant product used by "Complete Rider Starter Pack"); "Pro Videographer Combo" from the Phase 6 test list does not exist yet.
 
-## Phase 1 — Backend bundle service
+## Phase 1 â€” Backend bundle service
 
 Phase 1 implements the Admin API bundle service, local input validation, app bookkeeping records, and a development-only live test route. The live route is `/app/dev/bundle-test` and is available only when `NODE_ENV !== "production"`; it still requires `authenticate.admin(request)`.
 
@@ -201,9 +201,9 @@ npm run lint
 
 Lint can be omitted only if the app package has no `lint` script (the current package does define one).
 
-For a live test, start `npm run dev`, open the embedded Bundle Studio app in the Shopify admin, and navigate to `/app/dev/bundle-test`. Both actions require the active authenticated admin session and use live app Admin API credentials. “Run fixed bundle round trip” looks up Liquid and Oxygen by title, creates and polls a two-product bundle, reads it, changes the title only, replaces components with Liquid x2, reads and lists it, then deletes it and confirms both the Shopify product and `BundleRecord` are gone. “Run multipack price check” creates Liquid x2 and checks the parent price equals twice Liquid's current variant price. Both scenarios delete the temporary product in a `finally` cleanup path. They do not edit existing products or the three pre-existing first-party bundles.
+For a live test, start `npm run dev`, open the embedded Bundle Studio app in the Shopify admin, and navigate to `/app/dev/bundle-test`. Both actions require the active authenticated admin session and use live app Admin API credentials. â€œRun fixed bundle round tripâ€ looks up Liquid and Oxygen by title, creates and polls a two-product bundle, reads it, changes the title only, replaces components with Liquid x2, reads and lists it, then deletes it and confirms both the Shopify product and `BundleRecord` are gone. â€œRun multipack price checkâ€ creates Liquid x2 and checks the parent price equals twice Liquid's current variant price. Both scenarios delete the temporary product in a `finally` cleanup path. They do not edit existing products or the three pre-existing first-party bundles.
 
-## Phase 2 — Embedded Admin UI
+## Phase 2 â€” Embedded Admin UI
 
 Phase 2 adds the merchant-facing create, list, edit, and delete flow inside the embedded app. All loaders and actions call `authenticate.admin(request)`; Admin API clients and access tokens stay on the server. No runtime or UI dependencies were added.
 
@@ -215,13 +215,13 @@ Phase 2 adds the merchant-facing create, list, edit, and delete flow inside the 
 | `/app/bundles/new` (`app/routes/app.bundles.new.tsx`) | Opens the App Bridge product picker, previews validation/counts, then calls `createBundle` and `upsertBundleRecord`. On success, App Bridge opens the new product in Shopify admin so the merchant can set its price, status, and media. |
 | `/app/bundles/:id` (`app/routes/app.bundles.$id.tsx`) | Verifies the product ID belongs to the current shop's `BundleRecord`, loads it with `getBundle`, and fetches current component options. Save calls `updateBundle`; if components are unchanged, the form omits them so the service performs a title-only update. Changed components are submitted as a full replacement. Delete calls `deleteBundle`, removes the record, and returns to `/app`. A missing Shopify product is shown as a stale record that can be removed. |
 
-The home page's “View in product list” link uses Shopify's `bundles:true` product search filter from the [Admin API products query](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/products). The list displays a thumbnail, live title/price/status, and `Bundle with N variants`. First-party bundles that do not have Bundle Studio records are not imported into this app-owned list.
+The home page's â€œView in product listâ€ link uses Shopify's `bundles:true` product search filter from the [Admin API products query](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/products). The list displays a thumbnail, live title/price/status, and `Bundle with N variants`. First-party bundles that do not have Bundle Studio records are not imported into this app-owned list.
 
 ### Form behavior and decisions
 
 - The existing Polaris web components are used for headings, sections, fields, badges, buttons, banners, and the delete confirmation modal. The App Bridge [resource picker](https://shopify.dev/docs/api/app-bridge-library/apis/resource-picker) selects up to 30 products and returns product IDs, titles, images, and options. The picker is preselected during edits; duplicate component entries already present in a bundle are retained when the picker selection is unchanged.
 - New products default to quantity 1 and all values of every option selected. The shared `previewBundleDraft` calls the existing `normalizeComponents`, `computeBundleCounts`, and `validateBundleInput` logic so client previews use the same limits and selection math as the service. Server actions still fetch authoritative product option data and revalidate before mutating Shopify.
-- Option names use `<Product title> (<Option name>)` for real product options. A read-only query of the existing “Complete Rider Starter Pack” confirmed the parent option `The Complete Snowboard (Color)` and all five values selected. Single-variant products keep their implicit `Title` mapping without a buyer-facing selector.
+- Option names use `<Product title> (<Option name>)` for real product options. A read-only query of the existing â€œComplete Rider Starter Packâ€ confirmed the parent option `The Complete Snowboard (Color)` and all five values selected. Single-variant products keep their implicit `Title` mapping without a buyer-facing selector.
 - The form shows live counters for 30 products, 3 parent options, and 2048 variants. Validation issues appear beside the form summary; a one-product, quantity-1 bundle is rejected before a create request. Quantity fields accept integers from 1 through 2000.
 - Creation waits for the existing async service operation to complete, writes a `BundleRecord`, then invokes the App Bridge [edit intent](https://shopify.dev/docs/api/app-bridge-library/apis/intents) for the Shopify product. Price/status/media editing stays on Shopify's product page.
 - Edit preserves existing selected option values. The Phase 2 form does not edit selected option values, combine options, create quantity options, or duplicate a product; those remain Phase 3 work. If a bundle already uses Shopify's `quantityOption`, the UI allows title-only saves and disables component replacement to avoid flattening that composition into a fixed quantity.
@@ -241,3 +241,100 @@ npm run lint
 ```
 
 The app-owned list only includes products created/registered by Bundle Studio. Merchants must visit each created Shopify product page to set a selling price, activate the product, and manage its media. The product list link is filtered with Shopify's documented `bundles:true` query syntax.
+
+## Phase 3 â€” Quantity options, duplicate products, combined options, publishing
+
+### Research method
+
+All facts below were verified on 2026-12-16 against the live 2026-10 Admin GraphQL docs
+on shopify.dev and by empirical probes on `barcode-studio-dev`. Every probe created only
+products/bundles titled with the `BS Probe ` prefix and deleted them afterwards
+(deterministic sweep: zero `BS Probe*` products remain). The first-party bundles and all
+other existing products were never modified. One pre-existing leftover from earlier
+sessions, "BS Fixed Test" (`gid://shopify/Product/15589234835684`), was observed but left
+untouched.
+
+### Reference bundles (first-party app, read-only inspection)
+
+| Bundle | Status | Modeling |
+| --- | --- | --- |
+| "REF Quantity Option" | ACTIVE, 3 variants | Component "The Collection Snowboard: Liquid" has `quantity: null` + `quantityOption { name: "Quantity", parentOption: "Quantity", values: [{name:"1",quantity:1},{name:"2",quantity:2},{name:"3",quantity:3}] }`; component "Oxygen" has fixed `quantity: 1`. Parent option "Quantity" (values 1/2/3). Variant prices scale with the chosen quantity (1774.95 / 2524.90 / 3274.85 = NÃ—749.95 + 1025.00). |
+| "REF Duplicate" | ACTIVE, 25 variants | The SAME product ("The Complete Snowboard") appears as TWO components. Their Color mappings point at the same component option but two distinct parent options: **"The Complete Snowboard (Color)"** and **"The Complete Snowboard (2) (Color)"**. So the first-party duplicate naming inserts `(n)` after the product title: `${title} (${n}) (${optionName})`, first copy unsuffixed. 25 variants = 5Ã—5 (independent color choice per copy). |
+| "REF Combined" | **does not exist** on the store | Requested by the brief; missing. Combining behavior was settled by probes instead (below). |
+
+### Verified input shapes (2026-10)
+
+- `ProductBundleComponentInput`: `productId: ID!`, `quantity: Int` (â‰¤ 2000), `quantityOption: ProductBundleComponentQuantityOptionInput`, `optionSelections: [...]!`.
+- `ProductBundleComponentQuantityOptionInput`: `name: String!` ("The option name to create on the parent product"), `values: [ProductBundleComponentQuantityOptionValueInput!]!`; each value = `{ name: String! (e.g. "one-pack"), quantity: Int! }`.
+- `ProductBundleConsolidatedOptionInput`: `optionName: String!`, `optionSelections: [{ optionValue: String!, components: [{ componentOptionId: ID (nullable), componentOptionValue: String! }] }]`. A null `componentOptionId` would target a component's quantity option (extension, not used in Phase 3).
+- `ProductBundleCreateInput` / `ProductBundleUpdateInput`: `title`, `components` (full replacement), `consolidatedOptions`, plus `productId` on update.
+- Read-back: `ProductBundleComponent.quantity` is **null iff quantityOption is present**; `quantityOption { name parentOption values { name quantity } }`.
+- Publishing: `productUpdate(product: ProductUpdateInput)` with `{ id, status }` (2026-10 uses the `product` argument; the old `input: ProductInput` is deprecated and REJECTED for status via `ProductUpdateInput` typing). `publishablePublish`/`publishableUnpublish` take `(id, input: [{ publicationId }])`. `publications(first:)` returns nodes with `id` and `name` (name deprecated but returned): on this store â€” "Online Store" (`gid://shopify/Publication/232588509412`), "Shop", "Point of Sale". `Product.publishedOnPublication(publicationId:)` works with `read_products`.
+
+### Empirical probe results
+
+**Quantity options (Q1â€“Q6)**
+
+- Q1: `quantityOption { name: "Quantity", values: [1,2,3] }` on a single-variant component (+ a fixed-quantity component) creates ONE parent option "Quantity" with values "1","2","3", three variants titled "1","2","3"; price per variant = N Ã— component price + other components. Read-back `quantity: null`.
+- Q2 (reverse): updating with plain `quantity: 2` and no quantityOption REMOVES the parent "Quantity" option â†’ back to one variant. Round trip works in both directions.
+- Q3: quantity option value names are arbitrary ("Solo", "Duo"); variant titles use the value names.
+- Q4: sending BOTH `quantity` and `quantityOption` on one component is rejected at **GraphQL request level** (not userErrors): `Exactly one input is required. Either quantity or quantity_option.` (`INVALID_FIELD_ARGUMENTS`) â€” the whole mutation dies. The app must never send both.
+- Q5: a quantity option with a single value is rejected on the mutation return with userError: **"Quantity options must have at least two values. Invalid quantity options found for components targeting product_ids [...]."**
+- Q6: a component can have a real option (Color Red/Blue) AND a quantityOption (1/2) simultaneously â†’ parent options = Color + Quantity (2 total), variants = 2Ã—2 = **4**. **The quantity option counts as one of the 3 parent options and multiplies the variant count like any other option.** Variant titles concatenate ("Red / 1").
+
+**Combining options (C1â€“C6)**
+
+- C1: two components whose mappings use the same parent name ("Color") + `consolidatedOptions` mapping each shared value â†’ ONE parent option "Color", 2 variants (not 4); both components' mappings read back with the SAME parent option; each variant's price = sum of the same-value component variants (Red = 20+30).
+- C2: same parent option name for two components WITHOUT `consolidatedOptions` â†’ asynchronous `GENERIC_ERROR` (`#<ActiveModel::Errors:...>`, product null). **`consolidatedOptions` is the input field that makes the platform combine options.**
+- C3: components sharing an option NAME but with DIFFERING value sets, consolidated only on the shared value â†’ the platform silently accepts but creates NO parent option at all: unconsolidated values become `DESELECTED`, one variant remains, and the default price became the sum of ALL component variant prices (quirk). **Combining must therefore only be offered when the value sets are identical.**
+- C4 (dangerous): updating an already-combined bundle while keeping the same mapping names but OMITTING `consolidatedOptions` â†’ asynchronous failure: `The variant 'Red' already exists...` (GENERIC_ERROR). **Re-saving a combined bundle must re-send `consolidatedOptions`.**
+- C5 (ungroup): updating with distinct mapping names and no `consolidatedOptions` â†’ SUCCESS, back to two separate parent options and 2Ã—2 variants.
+- C6 (re-group): updating with shared names + `consolidatedOptions` again â†’ SUCCESS, back to one combined option. Combine/uncombine round trips cleanly.
+
+**Duplicate products (D1â€“D3)**
+
+- D1: two entries of the same product with an IDENTICAL mapping name and values â†’ asynchronous `GENERIC_ERROR` (product null). Identical entries must be merged app-side (existing behavior).
+- D2: the same product twice with names "BS Probe Color A (Color)" and "BS Probe Color A (2) (Color)" â†’ SUCCESS: two components, two parent options, 2Ã—2 variants â€” matches "REF Duplicate" exactly. **Distinct entries need distinct parent option names; the first-party `(n)` convention works.**
+- D3 (surprise): the same SINGLE-VARIANT product twice with identical implicit-Title mappings (no real options) is ACCEPTED by the platform as two separate component rows (1 variant, price = both units). No parent options exist, so no name collision occurs. The app still merges such identical rows into one component with summed quantity (functionally equivalent bundle), which keeps the multipack and duplicate flows consistent.
+
+**Publishing (P1â€“P2)**
+
+- A new bundle is created `DRAFT` and NOT published to any channel.
+- `productUpdate(product: {id, status: ACTIVE})` â†’ ACTIVE (still unpublished). Then `publishablePublish(id, [{publicationId: OnlineStore}])` â†’ `publishedOnPublication: true` + the product appears in `resourcePublications`.
+- `publishableUnpublish` â†’ published false, status stays ACTIVE. `productUpdate` back to DRAFT works.
+- **`publishablePublish` on a DRAFT product is a SILENT NO-OP**: it returns success with NO userErrors but the product is NOT published. Status must be set to ACTIVE BEFORE publishing â€” the "Set to Active and publish" action must do both, in that order.
+
+### Design decisions for Phase 3 (from the findings)
+
+- Per-component "..." menu with exactly three actions: "Add quantity as an option" / "Remove quantity option", "Duplicate product", "Remove product".
+- Quantity option defaults: name "Quantity", values 1, 2, 3 (matching REF Quantity Option), value names default to the string of the quantity; merchant can edit quantities and remove/add values (â‰¥ 2 required â€” Q5).
+- Duplicate product: adds another row of the same product; every REAL-option mapping of the new row gets the first-party name `${product title} (${n}) (${option name})` with the smallest unused `n â‰¥ 2`; implicit Title mappings keep their name (no parent option â‡’ no collision). Identical rows still merge app-side (multipack semantics, per D1/D3).
+- The automatic collision suffix in `normalizeComponents` now uses the same first-party `(n)` convention instead of `"name 2"`.
+- Combine options: ONE bundle-level toggle "Combine options with matching names". Combinable group = â‰¥ 2 components sharing a component option NAME with IDENTICAL selected value sets (â‰¥ 2 values). When on: grouped mappings' parent names are all set to the shared option name and `consolidatedOptions` is derived and sent (C1/C6). When off: distinct default names, no `consolidatedOptions` (C5). Same-name groups with differing values are never combined (C3) and the UI explains why.
+- Deviation (conservative, unverified against first-party): groups containing the same product more than once (duplicated rows) are not combined, because sending the same `componentOptionId` twice in one consolidated value mapping is untested platform behavior. Duplicated rows keep their `(n)` names.
+- Counters: a combined group counts as ONE option and multiplies the variant count ONCE (by the shared value count); a quantity option counts as ONE option and multiplies by its value count (Q6). Everything else unchanged.
+- Editing: the edit page rebuilds quantity options and detects an existing combination by finding â‰¥ 2 mappings that share a `parentOption` name; saving always re-derives `consolidatedOptions` for combined bundles (C4). Title-only updates keep omitting components (and thus cannot damage combinations).
+- Publishing card on the edit page: shows status (DRAFT/ACTIVE) + Online Store publication state; "Set to Active and publish to Online Store" = productUpdate(ACTIVE) â†’ publishablePublish (order matters, per P2); "Unpublish / set to Draft" = publishableUnpublish â†’ productUpdate(DRAFT). New bundles stay DRAFT and unpublished (no auto-publish).
+
+### Phase 3 implementation and verification
+
+- `app/components/BundleEditor.tsx` and `bundle-editor.module.css` provide the component action menu, quantity-option editor, duplicate/remove actions, value subsets, combine toggle, live counters, validation feedback, and publish card.
+- `app/services/bundle-validation.ts` is the shared normalization/validation/counting layer. `bundle-form.shared.ts` maps draft rows to inputs while omitting fixed `quantity` whenever a `quantityOption` is present. `bundles.server.ts` sends the derived `consolidatedOptions` on create and component replacement, and checks mutation and polled operation `userErrors`.
+- `app/routes/app.bundles.$id.tsx` reloads the component options and selection statuses, including quantity options and combined mappings. When editing a combined bundle, it reconstructs the shared grouping so a save re-sends the required `consolidatedOptions`. `bundle-publishing.server.ts` performs the verified status/publication sequence. Shopify error messages are shown without rewriting their text.
+- Conservative deviation: identical duplicate component rows are normalized into a single row with summed fixed quantity, including implicit-Title products. Repeated rows with distinct option names remain separate. Duplicate products are not eligible for option combining because the same component option ID would occur more than once in the consolidation map; this platform case was not verified.
+- The editor caps quantity-option values at 10 as a UI limit. Shopify's verified requirement is at least two; the platform maximum for this list was not established. Deleting a component can make a draft invalid, which is surfaced by the preview before save.
+
+### Phase 3 live harness
+
+Open the authenticated development app at `/app/dev/bundle-test`. Each button runs its named scenario and performs cleanup from `finally`; temporary bundle/product titles use the `BS ` prefix. The harness never edits the protected first-party bundles or `BS Fixed Test`.
+
+| Button | Assertions |
+| --- | --- |
+| Run fixed bundle round trip | Create/read, title-only update, replace components, list, delete, and verify product plus BundleRecord are gone. |
+| Run multipack price check | Create Liquid x2 and verify the bundle price is twice the current component price. |
+| Run quantity option round trip | Create Quantity 1/2/3, verify three variants and null fixed quantity, replace it with fixed quantity 2, then verify the selector is gone. |
+| Run duplicate product round trip | Create two Complete Snowboard rows with first-party `(2)` naming and 25 variants; separately verify identical rows merge into one x2 component. |
+| Run combined options round trip | Create two temporary products with matching Color values; verify combined 2 variants, ungrouped 4, then regrouped 2. |
+| Run publish / unpublish | Verify new DRAFT state, set ACTIVE and publish to Online Store, then unpublish and return to DRAFT. |
+
+Run `npm run typecheck`, `npm run lint`, and `npx vitest run` from `bundle-studio/` before using the live route. Do not run the live route from an automated test runner; it requires the merchant's authenticated app session.
