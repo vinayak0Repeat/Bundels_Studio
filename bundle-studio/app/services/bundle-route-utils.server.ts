@@ -39,7 +39,12 @@ export function parseBundleComponents(value: FormDataEntryValue | null): BundleC
         { field: `components[${index}].productId`, message: "Select a valid product." },
       ]);
     }
-    const quantity = Number(item.quantity);
+    const quantity = item.quantity === undefined || item.quantity === null
+      ? undefined
+      : Number(item.quantity);
+
+    const quantityOption = parseQuantityOption(item.quantityOption, index);
+
     const optionSelections = Array.isArray(item.optionSelections)
       ? item.optionSelections.map((selection, selectionIndex) => {
           if (!selection || typeof selection !== "object") {
@@ -74,10 +79,68 @@ export function parseBundleComponents(value: FormDataEntryValue | null): BundleC
 
     return {
       productId: item.productId,
-      quantity,
+      ...(quantity !== undefined ? { quantity } : {}),
+      ...(quantityOption ? { quantityOption } : {}),
       ...(optionSelections ? { optionSelections } : {}),
     };
   });
+}
+
+function parseQuantityOption(
+  value: unknown,
+  componentIndex: number,
+): BundleComponentInput["quantityOption"] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || !Array.isArray((value as Record<string, unknown>).values)) {
+    throw new BundleValidationError([
+      {
+        field: `components[${componentIndex}].quantityOption`,
+        message: "The quantity option is invalid.",
+      },
+    ]);
+  }
+  const option = value as Record<string, unknown> & {
+    values: unknown[];
+  };
+  if (option.name !== undefined && typeof option.name !== "string") {
+    throw new BundleValidationError([
+      {
+        field: `components[${componentIndex}].quantityOption`,
+        message: "The quantity option is invalid.",
+      },
+    ]);
+  }
+  return {
+    ...(typeof option.name === "string" ? { name: option.name } : {}),
+    values: option.values.map((entry) => {
+      if (!entry || typeof entry !== "object") {
+        throw new BundleValidationError([
+          {
+            field: `components[${componentIndex}].quantityOption`,
+            message: "The quantity option is invalid.",
+          },
+        ]);
+      }
+      const item = entry as Record<string, unknown>;
+      if (typeof item.quantity !== "number") {
+        throw new BundleValidationError([
+          {
+            field: `components[${componentIndex}].quantityOption`,
+            message: "The quantity option is invalid.",
+          },
+        ]);
+      }
+      return {
+        ...(typeof item.name === "string" ? { name: item.name } : {}),
+        quantity: item.quantity,
+      };
+    }),
+  };
+}
+
+/** Parse the "Combine options with matching names" toggle from form data. */
+export function parseCombineOptions(value: FormDataEntryValue | null): boolean {
+  return value === "true" || value === "on";
 }
 
 export function serializeBundleError(error: unknown): {

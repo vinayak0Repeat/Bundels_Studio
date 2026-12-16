@@ -81,6 +81,26 @@ function issuesOf(fn: () => unknown): BundleValidationIssue[] {
 }
 
 describe("validateBundleInput: minimum bundle size", () => {
+  it("requires at least two quantity-option values and never accepts a fixed quantity alongside them", () => {
+    const tooShort = issuesOf(() => validate("B", [
+      { productId: LIQUID.id, quantityOption: { values: [{ quantity: 2 }] } },
+    ]));
+    expect(tooShort.some((issue) => /at least 2 quantities/.test(issue.message))).toBe(true);
+
+    const conflicting = issuesOf(() => validate("B", [
+      { productId: LIQUID.id, quantity: 2, quantityOption: { values: [{ quantity: 1 }, { quantity: 2 }] } },
+    ]));
+    expect(conflicting.some((issue) => /both a fixed quantity/.test(issue.message))).toBe(true);
+  });
+
+  it("counts quantity options as one option and multiplies their values", () => {
+    const { counts } = validate("B", [
+      { productId: LIQUID.id, quantityOption: { values: [{ quantity: 1 }, { quantity: 2 }] } },
+      { productId: HYDROGEN.id },
+    ]);
+    expect(counts).toEqual({ products: 2, options: 1, variants: 2 });
+  });
+
   it("rejects a single component with quantity 1", () => {
     const issues = issuesOf(() =>
       validate("B", [{ productId: LIQUID.id, quantity: 1 }]),
@@ -268,6 +288,31 @@ describe("validateBundleInput: option mapping", () => {
 });
 
 describe("validateBundleInput: platform counters", () => {
+  it("combines matching component option names once when enabled", () => {
+    const second: ComponentProductData = {
+      ...COMPLETE,
+      id: "gid://shopify/Product/complete-2",
+      title: "Another Snowboard",
+      options: [{
+        ...COMPLETE.options[0]!,
+        id: "gid://shopify/ProductOption/complete-color-2",
+      }],
+    };
+    const products = new Map(PRODUCTS).set(second.id, second);
+    const { components, consolidatedOptions, counts } = validateBundleInput({
+      title: "Combined",
+      productsById: products,
+      combineOptions: true,
+      components: [
+        { productId: COMPLETE.id, optionSelections: [{ componentOptionId: COMPLETE.options[0]!.id, values: ["Ice", "Dawn"] }] },
+        { productId: second.id, optionSelections: [{ componentOptionId: second.options[0]!.id, values: ["Ice", "Dawn"] }] },
+      ],
+    });
+    expect(consolidatedOptions).toHaveLength(1);
+    expect(components[0]!.optionSelections[0]!.name).toBe("Color");
+    expect(counts).toEqual({ products: 2, options: 1, variants: 2 });
+  });
+
   it("counts no parent options for all-implicit-title components", () => {
     const { counts } = validate("B", [
       { productId: LIQUID.id },
@@ -500,7 +545,7 @@ describe("normalizeComponents: duplicate handling", () => {
     );
     expect(components[0]!.optionSelections[0]!.name).toBe("Same Title (Color)");
     expect(components[1]!.optionSelections[0]!.name).toBe(
-      "Same Title (Color) 2",
+      "Same Title (2) (Color)",
     );
   });
 });

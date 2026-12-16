@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   previewBundleDraft,
+  duplicateOptionSelections,
   toBundleComponentInputs,
   type BundleDraftComponent,
 } from "../app/services/bundle-form.shared";
@@ -52,6 +53,26 @@ describe("bundle editor form mapping", () => {
     expect(toBundleComponentInputs([LIQUID])).toEqual([
       { productId: LIQUID.id, quantity: 2 },
     ]);
+  });
+
+  it("maps quantity options without sending a fixed quantity", () => {
+    const component = {
+      ...LIQUID,
+      quantityOption: {
+        name: "Quantity",
+        values: [{ name: "1", quantity: 1 }, { name: "2", quantity: 2 }],
+      },
+    };
+    expect(toBundleComponentInputs([component])).toEqual([{
+      productId: LIQUID.id,
+      quantityOption: component.quantityOption,
+    }]);
+  });
+
+  it("uses first-party duplicate option naming", () => {
+    const duplicated = duplicateOptionSelections(COMPLETE, [COMPLETE]);
+    expect(duplicated[0]!.name).toBe("The Complete Snowboard (2) (Color)");
+    expect(duplicated[0]!.values).toEqual(COMPLETE.options[0]!.optionValues.map(({ name }) => name));
   });
 
   it("uses full default option values for live counts", () => {

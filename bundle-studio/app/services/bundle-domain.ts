@@ -32,11 +32,50 @@ export interface BundleOptionSelectionInput {
   values?: string[];
 }
 
+/**
+ * "Add quantity as an option": the buyer picks this component's quantity from
+ * a parent option (e.g. "Quantity": 1 / 2 / 3) instead of a fixed quantity.
+ * Verified on the platform (see docs/IMPLEMENTATION_NOTES.md, Phase 3):
+ * mutually exclusive with `quantity` and needs at least two values.
+ */
+export interface BundleQuantityOptionInput {
+  /** Option name on the parent bundle product. Defaults to "Quantity". */
+  name?: string;
+  /** Quantity values the buyer can choose from. Name defaults to String(quantity). */
+  values: { name?: string; quantity: number }[];
+}
+
+/** Fully resolved quantity option, ready for the Admin API input. */
+export interface NormalizedQuantityOption {
+  name: string;
+  values: { name: string; quantity: number }[];
+}
+
+/**
+ * One "combine options with matching names" group: several components whose
+ * component options share a name and identical selected values, exposed to
+ * the buyer as ONE parent option. Sent via `consolidatedOptions`.
+ */
+export interface BundleConsolidatedOptionInput {
+  /** Name of the single parent option created for the group (e.g. "Color"). */
+  optionName: string;
+  /**
+   * One entry per shared value: every component option in the group is mapped
+   * to that value.
+   */
+  optionSelections: {
+    optionValue: string;
+    components: { componentOptionId: string; componentOptionValue: string }[];
+  }[];
+}
+
 /** A component product as provided by the caller (UI or API). */
 export interface BundleComponentInput {
   productId: string;
   /** Units of this component per bundle. Default 1; 1..2000. */
   quantity?: number;
+  /** Buyer-selectable quantity. Mutually exclusive with `quantity`. */
+  quantityOption?: BundleQuantityOptionInput;
   optionSelections?: BundleOptionSelectionInput[];
 }
 
@@ -50,7 +89,9 @@ export interface NormalizedOptionSelection {
 /** A component after normalization (all options mapped, defaults applied). */
 export interface NormalizedComponent {
   productId: string;
-  quantity: number;
+  /** Fixed units per bundle; null when `quantityOption` is present. */
+  quantity: number | null;
+  quantityOption?: NormalizedQuantityOption;
   optionSelections: NormalizedOptionSelection[];
 }
 
@@ -69,9 +110,12 @@ export interface ComponentProductData {
 export interface BundleCounts {
   /** Component entries (after merging duplicates). Max 30. */
   products: number;
-  /** Parent options that will be created (mappings with >= 2 selected values). Max 3. */
+  /**
+   * Parent options that will be created: one per multi-value mapping, one per
+   * combined (consolidated) group, and one per quantity option. Max 3.
+   */
   options: number;
-  /** Variants that will result (product of selected value counts). Max 2048. */
+  /** Variants that will result (product of selected value counts and quantity option value counts). Max 2048. */
   variants: number;
 }
 

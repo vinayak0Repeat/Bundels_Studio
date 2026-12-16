@@ -372,7 +372,27 @@ export async function fetchProductsByIds(
 export interface CreateBundleInput {
   title: string;
   components: BundleComponentInput[];
+  /** "Combine options with matching names" toggle state. */
+  combineOptions?: boolean;
   poll?: PollOptions;
+}
+
+/**
+ * Build the Admin API component payload: a component sends either its fixed
+ * `quantity` or its `quantityOption`, never both (the platform rejects the
+ * whole mutation otherwise — see docs/IMPLEMENTATION_NOTES.md, Phase 3 Q4).
+ */
+function toMutationComponents(
+  components: ValidatedBundle["components"],
+): Record<string, unknown>[] {
+  return components.map((component) => ({
+    productId: component.productId,
+    ...(component.quantity !== null ? { quantity: component.quantity } : {}),
+    ...(component.quantityOption
+      ? { quantityOption: component.quantityOption }
+      : {}),
+    optionSelections: component.optionSelections,
+  }));
 }
 
 /**
@@ -382,13 +402,18 @@ export interface CreateBundleInput {
  */
 export async function createBundle(
   admin: AdminGraphQLClientLike,
-  { title, components, poll }: CreateBundleInput,
+  { title, components, combineOptions, poll }: CreateBundleInput,
 ): Promise<BundleOperationResult> {
   const productsById = await fetchProductsByIds(
     admin,
     components.map((component) => component.productId),
   );
-  const validated = validateBundleInput({ title, components, productsById });
+  const validated = validateBundleInput({
+    title,
+    components,
+    productsById,
+    combineOptions,
+  });
 
   const data = await gql<{
     productBundleCreate: {
@@ -396,7 +421,13 @@ export async function createBundle(
       userErrors: { field: string[] | null; message: string }[];
     };
   }>(admin, CREATE_BUNDLE_MUTATION, {
-    input: { title, components: validated.components },
+    input: {
+      title,
+      components: toMutationComponents(validated.components),
+      ...(validated.consolidatedOptions.length > 0
+        ? { consolidatedOptions: validated.consolidatedOptions }
+        : {}),
+    },
   });
 
   const userErrors = toUserErrors(data.productBundleCreate.userErrors);
@@ -420,9 +451,12 @@ export interface UpdateBundleInput {
   title?: string;
   /**
    * Full replacement component list. Omit to keep the current components
-   * (title-only update).
+   * (title-only update). Must be sent whenever the combine toggle changes,
+   * because consolidated options ride along with the components.
    */
   components?: BundleComponentInput[];
+  /** "Combine options with matching names" toggle state. */
+  combineOptions?: boolean;
   poll?: PollOptions;
 }
 
@@ -432,7 +466,7 @@ export interface UpdateBundleInput {
  */
 export async function updateBundle(
   admin: AdminGraphQLClientLike,
-  { productId, title, components, poll }: UpdateBundleInput,
+  { productId, title, components, combineOptions, poll }: UpdateBundleInput,
 ): Promise<BundleOperationResult> {
   if (!title && !components) {
     throw new BundleOperationError(
@@ -440,9 +474,8 @@ export async function updateBundle(
     );
   }
 
-  let normalizedComponents:
-    | ReturnType<typeof validateBundleInput>["components"]
-    | undefined;
+  let normalizedComponents: ValidatedBundle["components"] | undefined;
+  let consolidatedOptions: ValidatedBundle["consolidatedOptions"] | undefined;
   let counts: ValidatedBundle["counts"] | undefined;
   if (components) {
     const productsById = await fetchProductsByIds(
@@ -453,8 +486,10 @@ export async function updateBundle(
       title: title ?? "Untitled",
       components,
       productsById,
+      combineOptions,
     });
     normalizedComponents = validated.components;
+    consolidatedOptions = validated.consolidatedOptions;
     counts = validated.counts;
   }
 
@@ -467,7 +502,12 @@ export async function updateBundle(
     input: {
       productId,
       ...(title ? { title } : {}),
-      ...(normalizedComponents ? { components: normalizedComponents } : {}),
+      ...(normalizedComponents
+        ? { components: toMutationComponents(normalizedComponents) }
+        : {}),
+      ...(normalizedComponents && consolidatedOptions?.length
+        ? { consolidatedOptions }
+        : {}),
     },
   });
 
