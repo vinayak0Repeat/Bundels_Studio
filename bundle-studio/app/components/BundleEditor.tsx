@@ -437,20 +437,20 @@ export function BundleEditor({
     preview.combinableGroups.length === 0 && !combineOptions;
 
   return (
-    <s-page heading={mode === "create" ? "Create bundle" : "Edit bundle"}>
-      <Link to="/app" slot="breadcrumb-actions">Bundles</Link>
-      <s-button
+    <s-page heading={mode === "edit" ? "Edit bundle" : undefined}>
+      {mode === "edit" && <Link to="/app" slot="breadcrumb-actions">Bundles</Link>}
+      {mode === "edit" && <s-button
         slot="primary-action"
         variant="primary"
         loading={isSaving}
         disabled={isSaving || !eligible}
         onClick={submit}
       >
-        {mode === "create" ? "Save and continue" : "Save changes"}
-      </s-button>
-      <s-button slot="secondary-actions" onClick={() => navigate("/app")} disabled={isSaving}>
+        Save changes
+      </s-button>}
+      {mode === "edit" && <s-button slot="secondary-actions" onClick={() => navigate("/app")} disabled={isSaving}>
         Discard
-      </s-button>
+      </s-button>}
       {mode === "edit" && productAdminUrl && (
         <s-button slot="secondary-actions" href={productAdminUrl} target="_top" disabled={isSaving}>
           View product in Shopify admin
@@ -503,26 +503,57 @@ export function BundleEditor({
         </s-banner>
       )}
 
-      <div className={styles.editorGrid}>
-        <div className={styles.mainColumn}>
-          <s-section heading="Title">
-            <s-text-field
-              label="Title"
-              value={title}
-              maxLength={255}
-              error={titleIssue?.message ?? undefined}
-              onInput={(event) => setTitle(fieldValue(event))}
-            />
+      {mode === "create" && <div className={styles.createHeading}>
+        <s-button variant="tertiary" accessibilityLabel="Back to bundles" onClick={() => navigate("/app")} disabled={isSaving}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5M7.5 10H17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </s-button>
+        <h1>Create bundle</h1>
+      </div>}
+      <div className={`${styles.editorGrid} ${mode === "create" ? styles.createGrid : ""}`}>
+        <div className={`${styles.mainColumn} ${mode === "create" ? styles.createMainColumn : ""}`}>
+          <s-section heading={mode === "edit" ? "Title" : undefined}>
+            {mode === "create" && <h2 className={styles.cardTitle}>Title</h2>}
+            <div className={mode === "create" ? styles.titleField : undefined}>
+              <s-text-field
+                label="Title"
+                value={title}
+                maxLength={mode === "edit" ? 255 : undefined}
+                placeholder={mode === "create" ? "T-Shirt Bundle" : undefined}
+                error={titleIssue?.message ?? undefined}
+                onInput={(event) => {
+                  const value = fieldValue(event);
+                  const limitedValue = mode === "create" ? value.slice(0, 255) : value;
+                  if (value !== limitedValue) {
+                    (event.currentTarget as unknown as { value: string }).value = limitedValue;
+                  }
+                  setTitle(limitedValue);
+                }}
+              />
+            </div>
           </s-section>
-          <s-section heading="Products">
-            <p>Add the products customers will receive in this bundle.</p>
-            <s-button onClick={openProductPicker} disabled={isSaving}>
-              Add products
-            </s-button>
-            {pickerError && <s-banner tone="critical">{pickerError}</s-banner>}
-            {components.length === 0 ? (
-              <p className={styles.emptyComponents}>No products selected yet.</p>
+          <s-section heading={mode === "edit" ? "Products" : undefined}>
+            {mode === "edit" && <p>Add the products customers will receive in this bundle.</p>}
+            {mode === "create" && components.length === 0 ? (
+              <div className={styles.emptyProducts}>
+                <svg className={styles.emptyProductsArt} viewBox="0 0 152 112" aria-hidden="true">
+                  <rect x="39" y="13" width="72" height="88" rx="7" fill="var(--p-color-bg-surface-secondary)" stroke="var(--p-color-border)" strokeWidth="2" />
+                  <path d="M55 31h39M55 39h27" stroke="var(--p-color-border)" strokeWidth="3" strokeLinecap="round" />
+                  <rect x="22" y="48" width="39" height="43" rx="5" fill="var(--p-color-bg-surface)" stroke="var(--p-color-border)" strokeWidth="2" />
+                  <rect x="70" y="49" width="43" height="42" rx="5" fill="var(--p-color-bg-surface)" stroke="var(--p-color-border)" strokeWidth="2" />
+                  <path d="M42 59h1v19h-1z" fill="var(--p-color-bg-surface-secondary)" stroke="var(--p-color-border)" strokeWidth="2" />
+                  <circle cx="91" cy="68" r="9" fill="var(--p-color-bg-surface-secondary)" stroke="var(--p-color-border)" strokeWidth="2" />
+                  <path d="M42 85h49" stroke="var(--p-color-bg-fill-success)" strokeWidth="5" strokeLinecap="round" />
+                </svg>
+                <strong>Select the products you want to bundle.</strong>
+                <s-button variant="primary" onClick={openProductPicker} disabled={isSaving}>Select products</s-button>
+              </div>
             ) : (
+              <s-button onClick={openProductPicker} disabled={isSaving}>Add products</s-button>
+            )}
+            {pickerError && <s-banner tone="critical">{pickerError}</s-banner>}
+            {components.length === 0 && mode === "edit" ? (
+              <p className={styles.emptyComponents}>No products selected yet.</p>
+            ) : components.length > 0 ? (
               <div className={styles.componentList}>
                 {components.map((component, index) => {
                   const menuId = `component-menu-${index}`;
@@ -665,13 +696,14 @@ export function BundleEditor({
                   );
                 })}
               </div>
-            )}
-            <p className={styles.combineNote}>
+            ) : null}
+            {components.length > 0 && <p className={styles.combineNote}>
               Use each product&apos;s &quot;⋯&quot; menu to add quantity options, duplicate a
               product with its own value selection, or remove it.
-            </p>
+            </p>}
           </s-section>
-          <s-section heading="Options">
+          {(mode === "edit" || components.some((component) => realOptions(component).length > 0)) && <s-section heading={mode === "edit" ? "Options" : undefined}>
+            {mode === "create" && <h2 className={styles.cardTitle}>Options</h2>}
             <s-checkbox
               label="Combine options with matching names"
               checked={combineOptions}
@@ -718,11 +750,12 @@ export function BundleEditor({
                   .join("; ")}.
               </p>
             )}
-          </s-section>
+          </s-section>}
         </div>
 
-        <aside className={styles.summaryColumn}>
-          <s-section heading="Components">
+        <aside className={`${styles.summaryColumn} ${mode === "create" ? styles.createSummaryColumn : ""}`}>
+          <s-section heading={mode === "edit" ? "Components" : undefined}>
+            {mode === "create" && <h2 className={styles.cardTitle}>Components</h2>}
             <p>
               Bundles can include up to 30 different products, 3 options and 2048 variants.
             </p>
@@ -746,6 +779,10 @@ export function BundleEditor({
                 Set the bundle price on its product page after saving.
               </p>
             )}
+            {mode === "create" && <>
+              <hr className={styles.cardDivider} />
+              <div className={styles.continueButton}><s-button variant="primary" loading={isSaving} disabled={isSaving || !eligible} onClick={submit}>Save and continue</s-button></div>
+            </>}
           </s-section>
           {mode === "edit" && stock && (
             <s-section heading="Stock">
