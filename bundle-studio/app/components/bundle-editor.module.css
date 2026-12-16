@@ -75,6 +75,99 @@
   width: 6.5rem;
 }
 
+/* Two-line rows: identity + menu on top, detail panels below. */
+.componentRowPanel {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.componentRowHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.valueSelection {
+  border: 1px solid #e1e3e5;
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  background: #fafbfb;
+}
+
+.valueSelection legend,
+.valueSelection summary {
+  color: #4a4f52;
+  font-weight: 600;
+}
+
+.valueOption {
+  margin-top: 0.6rem;
+  padding: 0;
+  border: 0;
+}
+
+.valueOption legend {
+  padding: 0;
+  font-size: 0.83rem;
+}
+
+.valueGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.35rem;
+}
+
+.quantityOptionEditor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quantityOptionEditor s-number-field {
+  width: 5.5rem;
+}
+
+.quantityValueRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.quantityBadge {
+  color: #075455;
+  background: #eef6f6;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.combineNote {
+  margin: 0.5rem 0 0;
+  color: #4a4f52;
+  font-size: 0.85rem;
+}
+
+.combineNote ul {
+  margin: 0.35rem 0 0;
+  padding-inline-start: 1.1rem;
+}
+
+.publishingList {
+  margin: 0.75rem 0;
+  padding-inline-start: 1.25rem;
+  line-height: 1.8;
+}
+
+.publishingButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .counters {
   margin: 1rem 0;
   padding-inline-start: 1.25rem;
@@ -107,6 +200,10 @@
   .componentRow {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .componentRowHead {
+    width: 100%;
   }
 
   .componentFields {

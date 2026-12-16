@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { redirect, useFetcher, useLoaderData } from "react-router";
 import { BundleEditor } from "../components/BundleEditor";
+import type { PublishingCardData } from "../components/BundleEditor";
 import { authenticate } from "../shopify.server";
 import {
   deleteBundle,
@@ -8,6 +9,12 @@ import {
   updateBundle,
   fetchProductsByIds,
 } from "../services/bundles.server";
+import {
+  getOnlineStorePublicationId,
+  getPublishingOverview,
+  publishBundle,
+  unpublishBundle,
+} from "../services/bundle-publishing.server";
 import {
   deleteBundleRecord,
   getBundleRecord,
@@ -18,10 +25,112 @@ import type { BundleOptionSelectionInput } from "../services/bundle-domain";
 import type { AdminGraphQLClientLike } from "../services/bundle-domain.server";
 import {
   parseBundleComponents,
+  parseCombineOptions,
   productAdminUrl,
   productGidFromRouteParam,
   serializeBundleError,
 } from "../services/bundle-route-utils.server";
+
+interface ShopFeaturesResponse {
+  data?: {
+    shop?: {
+      features?: {
+        bundles?: { eligibleForBundles: boolean; ineligibilityReason: string | null };
+      };
+    };
+  };
+  errors?: { message: string }[];
+}
+
+async function fetchEligibility(admin: AdminGraphQLClientLike): Promise<{
+  eligible: boolean;
+  ineligibilityReason: string | null;
+}> {
+  try {
+    const response = await admin.graphql(
+      `#graphql
+        query BundleEditSettings {
+          shop {
+            features { bundles { eligibleForBundles ineligibilityReason } }
+          }
+        }`,
+    );
+    const body = (await response.json()) as ShopFeaturesResponse;
+    if (body.errors?.length) {
+      throw new Error(body.errors.map((error) => error.message).join(" | "));
+    }
+    const bundles = body.data?.shop?.features?.bundles;
+    return {
+      eligible: bundles?.eligibleForBundles ?? false,
+      ineligibilityReason: bundles?.ineligibilityReason ?? null,
+    };
+  } catch {
+    // The edit page keeps working without the eligibility banner when the
+    // features query fails; saving still validates server-side.
+    return { eligible: true, ineligibilityReason: null };
+  }
+}
+
+/**
+ * Rebuild the editor draft from a live bundle. Mappings that share a parent
+ * option name across components are combined bundles ("Color" on 2 rows): the
+ * shared name is dropped so the combine toggle re-derives it, and ungrouping
+ * falls back to the per-product default names.
+ */
+function toDraftComponents(
+  bundle: Awaited<ReturnType<typeof getBundle>>,
+  productsById: Map<string, { id: string; title: string; options: { id: string; name: string; optionValues: { name: string }[] }[] }>,
+): { components: BundleDraftComponent[]; combineOptions: boolean } {
+  const parentNameCounts = new Map<string, number>();
+  for (const component of bundle?.components ?? []) {
+    for (const selection of component.optionSelections) {
+      if (!selection.parentOptionName) continue;
+      parentNameCounts.set(
+        selection.parentOptionName,
+        (parentNameCounts.get(selection.parentOptionName) ?? 0) + 1,
+      );
+    }
+  }
+  const isCombined = [...parentNameCounts.values()].some((count) => count >= 2);
+
+  const components: BundleDraftComponent[] = (bundle?.components ?? []).flatMap(
+    (component) => {
+      const product = productsById.get(component.componentProduct.id);
+      if (!product) return [];
+      const optionSelections: BundleOptionSelectionInput[] =
+        component.optionSelections.map((selection) => {
+          const shared =
+            isCombined &&
+            selection.parentOptionName !== null &&
+            (parentNameCounts.get(selection.parentOptionName) ?? 0) >= 2;
+          return {
+            componentOptionId: selection.componentOptionId,
+            ...(selection.parentOptionName && !shared
+              ? { name: selection.parentOptionName }
+              : {}),
+            values: selection.selectedValues,
+          };
+        });
+      return [{
+        ...product,
+        imageUrl: component.componentProduct.imageUrl,
+        quantity: component.quantity ?? 1,
+        ...(component.quantityOption
+          ? {
+              quantityOption: {
+                name: component.quantityOption.name,
+                values: component.quantityOption.values.map((value) => ({
+                  ...value,
+                })),
+              },
+            }
+          : {}),
+        optionSelections,
+      }];
+    },
+  );
+  return { components, combineOptions: isCombined };
+}
 
 export async function loader({ request, params }: LoaderFunctionArgs) {
   const { admin: shopifyAdmin, session } = await authenticate.admin(request);
@@ -35,12 +144,10 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   const bundle = await getBundle(admin, productId);
   if (!bundle) {
     return {
-      stale: true,
+      stale: true as const,
       productId,
       adminUrl: productAdminUrl(session.shop, productId),
       title: record.title,
-      components: [] as BundleDraftComponent[],
-      hasQuantityOptions: false,
     };
   }
 
@@ -48,32 +155,28 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     admin,
     bundle.components.map((component) => component.componentProduct.id),
   );
+  const { components, combineOptions } = toDraftComponents(bundle, productsById);
 
-  const components: BundleDraftComponent[] = bundle.components.flatMap((component) => {
-    const product = productsById.get(component.componentProduct.id);
-    if (!product) return [];
-    const optionSelections: BundleOptionSelectionInput[] = component.optionSelections.map(
-      (selection) => ({
-        componentOptionId: selection.componentOptionId,
-        ...(selection.parentOptionName ? { name: selection.parentOptionName } : {}),
-        values: selection.selectedValues,
-      }),
-    );
-    return [{
-      ...product,
-      imageUrl: component.componentProduct.imageUrl,
-      quantity: component.quantity ?? 1,
-      optionSelections,
-    }];
-  });
+  const [eligibility, publishingOverview] = await Promise.all([
+    fetchEligibility(admin),
+    getPublishingOverview(admin, productId),
+  ]);
+
+  const publishing: PublishingCardData = {
+    status: publishingOverview.status,
+    published: publishingOverview.published,
+    onlineStoreAvailable: publishingOverview.onlineStorePublicationId !== null,
+  };
 
   return {
-    stale: false,
+    stale: false as const,
     productId,
     adminUrl: productAdminUrl(session.shop, productId),
     title: bundle.title,
     components,
-    hasQuantityOptions: bundle.components.some((component) => component.quantityOption !== null),
+    combineOptions,
+    eligibility,
+    publishing,
   };
 }
 
@@ -108,22 +211,45 @@ export async function action({ request, params }: ActionFunctionArgs) {
     }
   }
 
+  if (intent === "publish" || intent === "unpublish") {
+    try {
+      const publicationId = await getOnlineStorePublicationId(admin);
+      if (!publicationId) {
+        return {
+          ok: false,
+          message: "This store has no Online Store channel to publish to.",
+        };
+      }
+      const state =
+        intent === "publish"
+          ? await publishBundle(admin, { productId, publicationId })
+          : await unpublishBundle(admin, { productId, publicationId });
+      await upsertBundleRecord(session.shop, {
+        productId,
+        title: record.title,
+        status: state.status ?? record.status,
+      });
+      return { ok: true };
+    } catch (error) {
+      return serializeBundleError(error);
+    }
+  }
+
   try {
     const title = formData.get("title");
     if (typeof title !== "string") return { ok: false, message: "Enter a title for the bundle." };
-    if (formData.has("components")) {
-      const current = await getBundle(admin, productId);
-      if (current?.components.some((component) => component.quantityOption !== null)) {
-        return {
-          ok: false,
-          message: "This bundle uses a quantity option. Save only the title to preserve its existing components.",
-        };
-      }
-    }
     const components = formData.has("components")
       ? parseBundleComponents(formData.get("components"))
       : undefined;
-    const result = await updateBundle(admin, { productId, title, components });
+    const combineOptions = formData.has("combineOptions")
+      ? parseCombineOptions(formData.get("combineOptions"))
+      : undefined;
+    const result = await updateBundle(admin, {
+      productId,
+      title,
+      components,
+      combineOptions,
+    });
     await upsertBundleRecord(session.shop, {
       productId,
       title: result.product.title,
@@ -168,10 +294,11 @@ export default function EditBundleRoute() {
       mode="edit"
       initialTitle={data.title}
       initialComponents={data.components}
+      initialCombineOptions={data.combineOptions}
       productAdminUrl={data.adminUrl}
-      componentEditingDisabled={data.hasQuantityOptions}
-      eligible
-      ineligibilityReason={null}
+      eligible={data.eligibility.eligible}
+      ineligibilityReason={data.eligibility.ineligibilityReason}
+      publishing={data.publishing}
     />
   );
 }

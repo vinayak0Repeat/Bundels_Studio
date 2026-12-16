@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppBridge } from "@shopify/app-bridge-react";
-import { Link, useBlocker, useFetcher, useNavigate } from "react-router";
+import { Link, useBlocker, useFetcher, useNavigate, useRevalidator } from "react-router";
 import type {
   BundleDraftComponent,
   BundleDraftPreview,
 } from "../services/bundle-form.shared";
 import {
+  duplicateOptionSelections,
   previewBundleDraft,
   toBundleComponentInputs,
 } from "../services/bundle-form.shared";
@@ -22,14 +23,27 @@ export interface BundleEditorActionData {
   redirectUrl?: string;
 }
 
+/** Publishing state shown in the edit page's Publishing card. */
+export interface PublishingCardData {
+  /** Product status: DRAFT or ACTIVE. */
+  status: string | null;
+  /** Whether the bundle is published to the Online Store. */
+  published: boolean | null;
+  /** False when the store has no Online Store publication at all. */
+  onlineStoreAvailable: boolean;
+}
+
 interface Props {
   mode: "create" | "edit";
   initialTitle: string;
   initialComponents: BundleDraftComponent[];
+  /** Initial "Combine options with matching names" toggle state. */
+  initialCombineOptions?: boolean;
   productAdminUrl?: string;
-  componentEditingDisabled?: boolean;
   eligible: boolean;
   ineligibilityReason: string | null;
+  /** Edit mode only: current publishing state for the Publishing card. */
+  publishing?: PublishingCardData;
 }
 
 interface PickerProduct {
@@ -43,8 +57,8 @@ function fieldValue(event: Event): string {
   return (event.currentTarget as unknown as { value: string }).value;
 }
 
-function snapshot(title: string, components: BundleDraftComponent[]) {
-  return JSON.stringify({ title, components });
+function snapshot(title: string, components: BundleDraftComponent[], combineOptions: boolean) {
+  return JSON.stringify({ title, components, combineOptions });
 }
 
 function warnBeforeUnload(event: BeforeUnloadEvent) {
@@ -64,44 +78,75 @@ function selectedOptionText(component: BundleDraftComponent) {
     });
 }
 
+/** Real (non-implicit-Title) options of a component. */
+function realOptions(component: BundleDraftComponent) {
+  return component.options.filter(
+    (option) => !(option.name === "Title" && option.optionValues.length === 1),
+  );
+}
+
+function isSelected(
+  component: BundleDraftComponent,
+  componentOptionId: string,
+  value: string,
+): boolean {
+  const selection = component.optionSelections?.find(
+    (item) => item.componentOptionId === componentOptionId,
+  );
+  if (selection) return (selection.values ?? component.options.find((option) => option.id === componentOptionId)?.optionValues.map((item) => item.name) ?? []).includes(value);
+  return true;
+}
+
 export function BundleEditor({
   mode,
   initialTitle,
   initialComponents,
+  initialCombineOptions = false,
   productAdminUrl,
-  componentEditingDisabled = false,
   eligible,
   ineligibilityReason,
+  publishing,
 }: Props) {
   const shopify = useAppBridge();
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
   const fetcher = useFetcher<BundleEditorActionData>();
+  const publishFetcher = useFetcher<BundleEditorActionData>();
   const [title, setTitle] = useState(initialTitle);
   const [components, setComponents] = useState(initialComponents);
+  const [combineOptions, setCombineOptions] = useState(initialCombineOptions);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [validationShown, setValidationShown] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const currentSnapshot = snapshot(title, components);
+  const currentSnapshot = snapshot(title, components, combineOptions);
   const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
-  const savedComponentInputs = useRef(
-    JSON.stringify(toBundleComponentInputs(initialComponents)),
+  /** Baseline of (components + combine toggle) as last saved on the server. */
+  const savedComponentsSignature = useRef(
+    JSON.stringify({
+      components: toBundleComponentInputs(initialComponents),
+      combineOptions: initialCombineOptions,
+    }),
   );
   const submittedSnapshot = useRef<string | null>(null);
-  const submittedComponentInputs = useRef<string | null>(null);
+  const submittedComponentsSignature = useRef<string | null>(null);
   const lastHandledResponse = useRef<BundleEditorActionData | null>(null);
   const isDirty = currentSnapshot !== savedSnapshot;
-  const componentInputsSignature = JSON.stringify(toBundleComponentInputs(components));
-  const componentsChanged = componentInputsSignature !== savedComponentInputs.current;
+  const componentInputsSignature = JSON.stringify(
+    toBundleComponentInputs(components),
+  );
+  const componentsChanged =
+    JSON.stringify({ components: JSON.parse(componentInputsSignature), combineOptions }) !==
+    savedComponentsSignature.current;
   const blocker = useBlocker(isDirty);
   const isSaving = fetcher.state !== "idle";
   const preview: BundleDraftPreview = useMemo(
-    () => previewBundleDraft(title, components),
-    [title, components],
+    () => previewBundleDraft(title, components, combineOptions),
+    [title, components, combineOptions],
   );
   const showComponentIssues =
-    !componentEditingDisabled && (mode === "create"
+    mode === "create"
       ? components.length > 0 || validationShown
-      : componentsChanged);
+      : componentsChanged;
   const validationIssues = validationShown || showComponentIssues
     ? preview.issues.filter(
         (issue) => issue.field === "title"
@@ -124,8 +169,8 @@ export function BundleEditor({
     setSavedSnapshot(submittedSnapshot.current ?? currentSnapshot);
     window.removeEventListener("beforeunload", warnBeforeUnload);
     if (mode === "edit") {
-      if (submittedComponentInputs.current) {
-        savedComponentInputs.current = submittedComponentInputs.current;
+      if (submittedComponentsSignature.current) {
+        savedComponentsSignature.current = submittedComponentsSignature.current;
       }
       setLocalError(null);
       return;
@@ -144,6 +189,14 @@ export function BundleEditor({
       );
     });
   }, [actionData, currentSnapshot, mode, shopify.intents.invoke]);
+
+  // Refresh the publishing card after publish/unpublish actions finish.
+  useEffect(() => {
+    if (publishFetcher.state === "idle" && publishFetcher.data) {
+      revalidator.revalidate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publishFetcher.state, publishFetcher.data]);
 
   async function openProductPicker() {
     setPickerError(null);
@@ -198,23 +251,160 @@ export function BundleEditor({
     );
   }
 
+  function updateQuantityOptionValue(componentIndex: number, valueIndex: number, value: string) {
+    const quantity = value === "" ? 0 : Number(value);
+    setComponents((current) =>
+      current.map((component, index) => {
+        if (index !== componentIndex || !component.quantityOption) return component;
+        const values = component.quantityOption.values.map((item, itemIndex) =>
+          itemIndex === valueIndex
+            ? { name: String(quantity), quantity }
+            : item,
+        );
+        return { ...component, quantityOption: { ...component.quantityOption, values } };
+      }),
+    );
+  }
+
+  function addQuantityOption(index: number) {
+    setComponents((current) =>
+      current.map((component, componentIndex) => componentIndex === index
+        ? {
+            ...component,
+            quantityOption: {
+              name: "Quantity",
+              values: [
+                { name: "1", quantity: 1 },
+                { name: "2", quantity: 2 },
+                { name: "3", quantity: 3 },
+              ],
+            },
+          }
+        : component),
+    );
+  }
+
+  function removeQuantityOption(index: number) {
+    setComponents((current) =>
+      current.map((component, componentIndex) => {
+        if (componentIndex !== index) return component;
+        const rest = { ...component };
+        delete rest.quantityOption;
+        return { ...rest, quantity: 1 };
+      }),
+    );
+  }
+
+  function addQuantityOptionValue(index: number) {
+    setComponents((current) =>
+      current.map((component, componentIndex) => {
+        if (componentIndex !== index || !component.quantityOption) return component;
+        const quantities = component.quantityOption.values.map((value) => value.quantity);
+        const nextQuantity = Math.min(
+          LIMITS.maxQuantity,
+          Math.max(1, (Math.max(0, ...quantities) || 0) + 1),
+        );
+        return {
+          ...component,
+          quantityOption: {
+            ...component.quantityOption,
+            values: [
+              ...component.quantityOption.values,
+              { name: String(nextQuantity), quantity: nextQuantity },
+            ],
+          },
+        };
+      }),
+    );
+  }
+
+  function removeQuantityOptionValue(index: number, valueIndex: number) {
+    setComponents((current) =>
+      current.map((component, componentIndex) => {
+        if (componentIndex !== index || !component.quantityOption) return component;
+        const values = component.quantityOption.values.filter(
+          (_, itemIndex) => itemIndex !== valueIndex,
+        );
+        return { ...component, quantityOption: { ...component.quantityOption, values } };
+      }),
+    );
+  }
+
+  function duplicateComponent(index: number) {
+    setComponents((current) => {
+      if (current.length >= LIMITS.maxComponents) return current;
+      const source = current[index]!;
+      const rowsOfProduct = current.filter((component) => component.id === source.id);
+      const copy: BundleDraftComponent = {
+        ...source,
+        optionSelections: duplicateOptionSelections(source, rowsOfProduct),
+        quantityOption: source.quantityOption
+          ? {
+              name: `${source.quantityOption.name} (${rowsOfProduct.length + 1})`,
+              values: source.quantityOption.values.map((value) => ({ ...value })),
+            }
+          : undefined,
+      };
+      const next = [...current];
+      next.splice(index + 1, 0, copy);
+      return next;
+    });
+  }
+
+  function removeComponent(index: number) {
+    setComponents((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  }
+
+  function toggleOptionValue(
+    componentIndex: number,
+    componentOptionId: string,
+    value: string,
+  ) {
+    setComponents((current) =>
+      current.map((component, index) => {
+        if (index !== componentIndex) return component;
+        const selections = component.optionSelections ?? component.options.map(
+          (option) => ({
+            componentOptionId: option.id,
+            values: option.optionValues.map((optionValue) => optionValue.name),
+          }),
+        );
+        return {
+          ...component,
+          optionSelections: selections.map((selection) => {
+            if (selection.componentOptionId !== componentOptionId) return selection;
+            const values = selection.values ?? component.options.find((option) => option.id === componentOptionId)?.optionValues.map((item) => item.name) ?? [];
+            const selected = values.includes(value);
+            return {
+              ...selection,
+              values: selected
+                ? values.filter((item) => item !== value)
+                : [...values, value],
+            };
+          }),
+        };
+      }),
+    );
+  }
+
   function submit() {
     setValidationShown(true);
     setLocalError(null);
     if (!title.trim()) return;
     if (
-      !componentEditingDisabled &&
       (mode === "create" || componentsChanged) &&
       preview.issues.length > 0
     ) return;
-    const componentInputs = componentInputsSignature;
     submittedSnapshot.current = currentSnapshot;
-    submittedComponentInputs.current = componentInputs;
+    submittedComponentsSignature.current = JSON.stringify({
+      components: JSON.parse(componentInputsSignature),
+      combineOptions,
+    });
     fetcher.submit(
       {
         title,
         ...(mode === "create" || componentsChanged
-          ? { components: componentInputs }
+          ? { components: componentInputsSignature, combineOptions: String(combineOptions) }
           : {}),
         ...(mode === "edit" ? { intent: "save" } : {}),
       },
@@ -226,10 +416,20 @@ export function BundleEditor({
     fetcher.submit({ intent: "delete" }, { method: "post" });
   }
 
+  function handlePublish() {
+    publishFetcher.submit({ intent: "publish" }, { method: "post" });
+  }
+
+  function handleUnpublish() {
+    publishFetcher.submit({ intent: "unpublish" }, { method: "post" });
+  }
+
   const titleIssue = validationIssues.find((issue) => issue.field === "title") ??
     (!title.trim() && validationShown
       ? { field: "title", message: "Title is required." }
       : undefined);
+  const combineDisabled =
+    preview.combinableGroups.length === 0 && !combineOptions;
 
   return (
     <s-page heading={mode === "create" ? "Create bundle" : "Edit bundle"}>
@@ -311,12 +511,7 @@ export function BundleEditor({
           </s-section>
           <s-section heading="Products">
             <p>Add the products customers will receive in this bundle.</p>
-            {componentEditingDisabled && (
-              <s-banner tone="warning">
-                This bundle uses a quantity option that this version cannot edit. You can still change its title.
-              </s-banner>
-            )}
-            <s-button onClick={openProductPicker} disabled={isSaving || componentEditingDisabled}>
+            <s-button onClick={openProductPicker} disabled={isSaving}>
               Add products
             </s-button>
             {pickerError && <s-banner tone="critical">{pickerError}</s-banner>}
@@ -324,44 +519,199 @@ export function BundleEditor({
               <p className={styles.emptyComponents}>No products selected yet.</p>
             ) : (
               <div className={styles.componentList}>
-                {components.map((component, index) => (
-                  <div className={styles.componentRow} key={`${component.id}-${index}`}>
-                    <div className={styles.componentIdentity}>
-                      {component.imageUrl ? (
-                        <img src={component.imageUrl} alt="" />
-                      ) : (
-                        <span className={styles.imagePlaceholder} aria-hidden="true">□</span>
-                      )}
-                      <div>
-                        <strong>{component.title}</strong>
-                        {selectedOptionText(component).map((text) => (
-                          <small key={text}>{text}</small>
-                        ))}
+                {components.map((component, index) => {
+                  const menuId = `component-menu-${index}`;
+                  return (
+                    <div className={styles.componentRow} key={`${component.id}-${index}`}>
+                      <div className={styles.componentRowPanel}>
+                        <div className={styles.componentRowHead}>
+                          <div className={styles.componentIdentity}>
+                            {component.imageUrl ? (
+                              <img src={component.imageUrl} alt="" />
+                            ) : (
+                              <span className={styles.imagePlaceholder} aria-hidden="true">□</span>
+                            )}
+                            <div>
+                              <strong>{component.title}</strong>
+                              {selectedOptionText(component).map((text) => (
+                                <small key={text}>{text}</small>
+                              ))}
+                              {component.quantityOption && (
+                                <small>
+                                  Quantity option &quot;{component.quantityOption.name}&quot;:{" "}
+                                  {component.quantityOption.values
+                                    .map((value) => value.quantity)
+                                    .join(", ")}
+                                </small>
+                              )}
+                            </div>
+                          </div>
+                          <div className={styles.componentFields}>
+                            {component.quantityOption ? (
+                              <div className={styles.quantityOptionEditor}>
+                                {component.quantityOption.values.map((value, valueIndex) => (
+                                  <span className={styles.quantityValueRow} key={`${value.name}-${valueIndex}`}>
+                                    <s-number-field
+                                      label={`Quantity for ${component.title}`}
+                                      labelAccessibilityVisibility="exclusive"
+                                      min={1}
+                                      max={LIMITS.maxQuantity}
+                                      step={1}
+                                      value={String(value.quantity)}
+                                      disabled={isSaving}
+                                      onInput={(event) =>
+                                        updateQuantityOptionValue(index, valueIndex, fieldValue(event))
+                                      }
+                                    />
+                                    <s-button
+                                      variant="tertiary"
+                                      tone="critical"
+                                      accessibilityLabel={`Remove quantity ${value.quantity}`}
+                                      disabled={isSaving}
+                                      onClick={() => removeQuantityOptionValue(index, valueIndex)}
+                                    >
+                                      ×
+                                    </s-button>
+                                  </span>
+                                ))}
+                                <s-button
+                                  variant="tertiary"
+                                  disabled={isSaving || component.quantityOption.values.length >= 10}
+                                  onClick={() => addQuantityOptionValue(index)}
+                                >
+                                  Add quantity
+                                </s-button>
+                              </div>
+                            ) : (
+                              <s-number-field
+                                label="Quantity"
+                                min={1}
+                                max={LIMITS.maxQuantity}
+                                step={1}
+                                value={String(component.quantity)}
+                                disabled={isSaving}
+                                onInput={(event) => updateQuantity(index, fieldValue(event))}
+                              />
+                            )}
+                            <s-button
+                              variant="tertiary"
+                              accessibilityLabel={`More actions for ${component.title}`}
+                              commandFor={menuId}
+                              command="--show"
+                              disabled={isSaving}
+                            >
+                              ⋯
+                            </s-button>
+                            <s-menu id={menuId} accessibilityLabel={`Actions for ${component.title}`}>
+                              <s-button
+                                commandFor={menuId}
+                                command="--hide"
+                                onClick={() => component.quantityOption
+                                  ? removeQuantityOption(index)
+                                  : addQuantityOption(index)}
+                              >
+                                {component.quantityOption
+                                  ? "Remove quantity option"
+                                  : "Add quantity as an option"}
+                              </s-button>
+                              <s-button
+                                commandFor={menuId}
+                                command="--hide"
+                                disabled={components.length >= LIMITS.maxComponents || isSaving}
+                                onClick={() => duplicateComponent(index)}
+                              >
+                                Duplicate product
+                              </s-button>
+                              <s-button
+                                commandFor={menuId}
+                                command="--hide"
+                                tone="critical"
+                                onClick={() => removeComponent(index)}
+                              >
+                                Remove product
+                              </s-button>
+                            </s-menu>
+                          </div>
+                        </div>
+                        {realOptions(component).length > 0 && (
+                          <div className={styles.valueSelection}>
+                            {realOptions(component).map((option) => (
+                              <fieldset className={styles.valueOption} key={option.id}>
+                                <legend>{option.name}: included values</legend>
+                                <div className={styles.valueGrid}>
+                                  {option.optionValues.map((optionValue) => (
+                                    <s-checkbox
+                                      key={optionValue.name}
+                                      label={optionValue.name}
+                                      checked={isSelected(component, option.id, optionValue.name)}
+                                      disabled={isSaving}
+                                      onChange={() =>
+                                        toggleOptionValue(index, option.id, optionValue.name)
+                                      }
+                                    />
+                                  ))}
+                                </div>
+                              </fieldset>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <div className={styles.componentFields}>
-                      <s-number-field
-                        label="Quantity"
-                        min={1}
-                        max={LIMITS.maxQuantity}
-                        step={1}
-                        value={String(component.quantity)}
-                        disabled={componentEditingDisabled || isSaving}
-                        onInput={(event) => updateQuantity(index, fieldValue(event))}
-                      />
-                      <s-button
-                        tone="critical"
-                        variant="tertiary"
-                        disabled={componentEditingDisabled || isSaving}
-                        accessibilityLabel={`Remove ${component.title}`}
-                        onClick={() => setComponents((current) => current.filter((_, itemIndex) => itemIndex !== index))}
-                      >
-                        Remove
-                      </s-button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
+            )}
+            <p className={styles.combineNote}>
+              Use each product&apos;s &quot;⋯&quot; menu to add quantity options, duplicate a
+              product with its own value selection, or remove it.
+            </p>
+          </s-section>
+          <s-section heading="Options">
+            <s-checkbox
+              label="Combine options with matching names"
+              checked={combineOptions}
+              disabled={combineDisabled || isSaving}
+              onChange={(event) => {
+                const checkbox = event.currentTarget as unknown as { checked: boolean };
+                setCombineOptions(checkbox.checked);
+              }}
+            />
+            {combineDisabled && preview.blockedGroups.length > 0 && (
+              <p className={styles.combineNote}>
+                Combining isn&apos;t possible right now.
+              </p>
+            )}
+            {preview.combinableGroups.length > 0 && (
+              <div className={styles.combineNote}>
+                {combineOptions ? "Combining:" : "Can combine:"}
+                <ul>
+                  {preview.combinableGroups.map((group) => (
+                    <li key={group.optionName}>
+                      &quot;{group.optionName}&quot; into one selector shared by{" "}
+                      {group.productTitles.join(", ")}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {combineOptions && preview.blockedGroups.length > 0 && (
+              <s-banner tone="warning" heading="Some options with matching names can't be combined">
+                <ul>
+                  {preview.blockedGroups.map((group) => (
+                    <li key={`${group.optionName}-${group.reason}`}>
+                      &quot;{group.optionName}&quot; ({group.productTitles.join(", ")}): {group.reason}.
+                    </li>
+                  ))}
+                </ul>
+              </s-banner>
+            )}
+            {!combineOptions && preview.blockedGroups.length > 0 && (
+              <p className={styles.combineNote}>
+                Not all matching options can be combined:{" "}
+                {preview.blockedGroups
+                  .map((group) => `&quot;${group.optionName}&quot; (${group.reason})`)
+                  .join("; ")}.
+              </p>
             )}
           </s-section>
         </div>
@@ -371,13 +721,11 @@ export function BundleEditor({
             <p>
               Bundles can include up to 30 different products, 3 options and 2048 variants.
             </p>
-            {!componentEditingDisabled && (
-              <ul className={styles.counters}>
-                <li>{preview.counts.products}/{LIMITS.maxComponents} bundled products</li>
-                <li>{preview.counts.options}/{LIMITS.maxOptions} options</li>
-                <li>{preview.counts.variants}/{LIMITS.maxVariants} variants</li>
-              </ul>
-            )}
+            <ul className={styles.counters}>
+              <li>{preview.counts.products}/{LIMITS.maxComponents} bundled products</li>
+              <li>{preview.counts.options}/{LIMITS.maxOptions} options</li>
+              <li>{preview.counts.variants}/{LIMITS.maxVariants} variants</li>
+            </ul>
             {validationIssues.length > 0 && (
               <div className={styles.validation} role="alert">
                 <strong>Fix these issues to continue</strong>
@@ -394,6 +742,61 @@ export function BundleEditor({
               </p>
             )}
           </s-section>
+          {mode === "edit" && publishing && (
+            <s-section heading="Publishing">
+              <ul className={styles.publishingList}>
+                <li>
+                  Status:{" "}
+                  <s-badge tone={publishing.status === "ACTIVE" ? "success" : "info"}>
+                    {publishing.status ?? "unknown"}
+                  </s-badge>
+                </li>
+                <li>
+                  Published to Online Store:{" "}
+                  {publishing.onlineStoreAvailable
+                    ? publishing.published
+                      ? "yes"
+                      : "no"
+                    : "Online Store channel not available"}
+                </li>
+              </ul>
+              {publishFetcher.data && !publishFetcher.data.ok && (
+                <s-banner tone="critical" heading="Publishing action failed">
+                  {publishFetcher.data.userErrors?.length
+                    ? publishFetcher.data.userErrors.map((error) => error.message).join(" | ")
+                    : publishFetcher.data.message}
+                </s-banner>
+              )}
+              <div className={styles.publishingButtons}>
+                <s-button
+                  variant="primary"
+                  loading={publishFetcher.state !== "idle"}
+                  disabled={
+                    publishFetcher.state !== "idle" ||
+                    !publishing.onlineStoreAvailable ||
+                    (publishing.status === "ACTIVE" && publishing.published === true)
+                  }
+                  onClick={handlePublish}
+                >
+                  Set to Active and publish to Online Store
+                </s-button>
+                <s-button
+                  loading={publishFetcher.state !== "idle"}
+                  disabled={
+                    publishFetcher.state !== "idle" ||
+                    (publishing.status === "DRAFT" && publishing.published === false)
+                  }
+                  onClick={handleUnpublish}
+                >
+                  Unpublish / set to Draft
+                </s-button>
+              </div>
+              <p className={styles.priceHint}>
+                Publishing makes the bundle visible on your storefront. New
+                bundles start as drafts.
+              </p>
+            </s-section>
+          )}
           {mode === "edit" && (
             <s-section heading="Delete bundle">
               <p>Deleting removes this bundle product from Shopify.</p>

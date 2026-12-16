@@ -6,6 +6,7 @@ import { deleteBundle, createBundle } from "../services/bundles.server";
 import { deleteBundleRecord, upsertBundleRecord } from "../services/bundle-records.server";
 import {
   parseBundleComponents,
+  parseCombineOptions,
   productAdminUrl,
   serializeBundleError,
 } from "../services/bundle-route-utils.server";
@@ -64,7 +65,8 @@ export async function action({ request }: ActionFunctionArgs) {
       return { ok: false, message: "Enter a title for the bundle." };
     }
     const components = parseBundleComponents(formData.get("components"));
-    const result = await createBundle(admin, { title, components });
+    const combineOptions = parseCombineOptions(formData.get("combineOptions"));
+    const result = await createBundle(admin, { title, components, combineOptions });
     productId = result.product.id;
     await upsertBundleRecord(session.shop, {
       productId,
