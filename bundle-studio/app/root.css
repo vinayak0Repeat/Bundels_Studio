@@ -6,8 +6,8 @@ body {
   margin: 0;
 }
 
-#bundle-studio-canvas {
-  display: block;
+.bundle-studio-canvas-content {
+  display: flow-root;
   box-sizing: border-box;
   width: 100%;
   min-height: 100vh;

@@ -18,8 +18,10 @@ export default function App() {
   return (
     <AppProvider apiKey={apiKey}>
       <s-app-nav />
-      <s-box id="bundle-studio-canvas" background="subdued">
-        <Outlet />
+      <s-box background="subdued">
+        <div className="bundle-studio-canvas-content">
+          <Outlet />
+        </div>
       </s-box>
     </AppProvider>
   );
