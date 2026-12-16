@@ -124,9 +124,11 @@ const GET_BUNDLE_QUERY = /* GraphQL */ `
           node {
             id
             price
+            inventoryQuantity
           }
         }
       }
+      totalInventory
       featuredMedia {
         preview {
           image {
@@ -138,6 +140,17 @@ const GET_BUNDLE_QUERY = /* GraphQL */ `
         edges {
           node {
             quantity
+            componentVariants(first: 250) {
+              nodes {
+                id
+                title
+                selectedOptions { name value }
+                inventoryQuantity
+                inventoryPolicy
+                inventoryItem { tracked }
+              }
+              pageInfo { hasNextPage }
+            }
             componentProduct {
               id
               title
@@ -195,9 +208,11 @@ const LIST_BUNDLES_QUERY = /* GraphQL */ `
           edges {
             node {
               price
+              inventoryQuantity
             }
           }
         }
+        totalInventory
         featuredMedia {
           preview {
             image {
@@ -217,6 +232,8 @@ export interface BundleProductSummary {
   handle: string;
   status: string;
   variantsCount: number;
+  totalInventory: number;
+  singleVariantInventory: number | null;
   price: string | null;
   imageUrl: string | null;
 }
@@ -227,6 +244,15 @@ export interface BundleComponentRead {
   quantityOption: { name: string; values: { name: string; quantity: number }[] } | null;
   componentProduct: { id: string; title: string; imageUrl: string | null };
   componentVariantsCount: number | null;
+  inventoryVariants: {
+    id: string;
+    title: string;
+    available: number | null;
+    tracked: boolean;
+    inventoryPolicy: string;
+    selectedOptions: { name: string; value: string }[];
+  }[];
+  inventoryVariantsTruncated: boolean;
   optionSelections: {
     componentOptionId: string;
     componentOptionName: string;
@@ -557,7 +583,8 @@ interface SummaryProduct {
   handle: string;
   status: string;
   variantsCount: { count: number } | null;
-  variants: { edges: { node: { id?: string; price: string } }[] };
+  totalInventory: number;
+  variants: { edges: { node: { id?: string; price: string; inventoryQuantity?: number | null } }[] };
   featuredMedia: { preview: { image: { url: string } | null } | null } | null;
 }
 
@@ -568,6 +595,11 @@ function toSummary(product: SummaryProduct): BundleProductSummary {
     handle: product.handle,
     status: product.status,
     variantsCount: product.variantsCount?.count ?? 0,
+    totalInventory: product.totalInventory ?? 0,
+    singleVariantInventory:
+      (product.variantsCount?.count ?? 0) === 1
+        ? product.variants.edges[0]?.node.inventoryQuantity ?? null
+        : null,
     price: product.variants.edges[0]?.node.price ?? null,
     imageUrl: product.featuredMedia?.preview?.image?.url ?? null,
   };
@@ -585,12 +617,24 @@ export async function getBundle(
       handle: string;
       status: string;
       variantsCount: { count: number } | null;
-      variants: { edges: { node: { id: string; price: string } }[] };
+      variants: { edges: { node: { id: string; price: string; inventoryQuantity: number | null } }[] };
+      totalInventory: number;
       featuredMedia: { preview: { image: { url: string } | null } | null } | null;
       bundleComponents: {
         edges: {
           node: {
             quantity: number | null;
+            componentVariants: {
+              nodes: {
+                id: string;
+                title: string;
+                inventoryQuantity: number | null;
+                inventoryPolicy: string;
+                inventoryItem: { tracked: boolean };
+                selectedOptions: { name: string; value: string }[];
+              }[];
+              pageInfo: { hasNextPage: boolean };
+            };
             componentProduct: {
               id: string;
               title: string;
@@ -632,6 +676,15 @@ export async function getBundle(
           edge.node.componentProduct.featuredMedia?.preview?.image?.url ?? null,
       },
       componentVariantsCount: edge.node.componentVariantsCount?.count ?? null,
+      inventoryVariants: edge.node.componentVariants.nodes.map((variant) => ({
+        id: variant.id,
+        title: variant.title,
+        available: variant.inventoryQuantity,
+        tracked: variant.inventoryItem.tracked,
+        inventoryPolicy: variant.inventoryPolicy,
+        selectedOptions: variant.selectedOptions,
+      })),
+      inventoryVariantsTruncated: edge.node.componentVariants.pageInfo.hasNextPage,
       optionSelections: edge.node.optionSelections.map((selection) => ({
         componentOptionId: selection.componentOption.id,
         componentOptionName: selection.componentOption.name,

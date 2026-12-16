@@ -488,13 +488,15 @@ describe("getBundle", () => {
       handle: "test-bundle",
       status: "DRAFT",
       variantsCount: { count: 2 },
-      variants: { edges: [{ node: { id: "gid://shopify/ProductVariant/v1", price: "1399.90" } }] },
+      variants: { edges: [{ node: { id: "gid://shopify/ProductVariant/v1", price: "1399.90", inventoryQuantity: 9 } }] },
+      totalInventory: 9,
       featuredMedia: { preview: { image: { url: "https://cdn.example/img.png" } } },
       bundleComponents: {
         edges: [
           {
             node: {
               quantity: 2,
+              componentVariants: { nodes: [], pageInfo: { hasNextPage: false } },
               componentProduct: {
                 id: COMPLETE.id,
                 title: COMPLETE.title,
@@ -567,6 +569,7 @@ describe("listBundles", () => {
             status: "ACTIVE",
             variantsCount: { count: 1 },
             variants: { edges: [{ node: { price: "1499.90" } }] },
+            totalInventory: 12,
             featuredMedia: null,
           },
           null,
