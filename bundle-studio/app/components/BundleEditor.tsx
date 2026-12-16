@@ -512,7 +512,6 @@ export function BundleEditor({
       <div className={`${styles.editorGrid} ${mode === "create" ? styles.createGrid : ""}`}>
         <div className={`${styles.mainColumn} ${mode === "create" ? styles.createMainColumn : ""}`}>
           <s-section heading={mode === "edit" ? "Title" : undefined}>
-            {mode === "create" && <h2 className={styles.cardTitle}>Title</h2>}
             <div className={mode === "create" ? styles.titleField : undefined}>
               <s-text-field
                 label="Title"
@@ -536,13 +535,18 @@ export function BundleEditor({
             {mode === "create" && components.length === 0 ? (
               <div className={styles.emptyProducts}>
                 <svg className={styles.emptyProductsArt} viewBox="0 0 152 112" aria-hidden="true">
-                  <rect x="39" y="13" width="72" height="88" rx="7" fill="var(--p-color-bg-surface-secondary)" stroke="var(--p-color-border)" strokeWidth="2" />
-                  <path d="M55 31h39M55 39h27" stroke="var(--p-color-border)" strokeWidth="3" strokeLinecap="round" />
-                  <rect x="22" y="48" width="39" height="43" rx="5" fill="var(--p-color-bg-surface)" stroke="var(--p-color-border)" strokeWidth="2" />
-                  <rect x="70" y="49" width="43" height="42" rx="5" fill="var(--p-color-bg-surface)" stroke="var(--p-color-border)" strokeWidth="2" />
-                  <path d="M42 59h1v19h-1z" fill="var(--p-color-bg-surface-secondary)" stroke="var(--p-color-border)" strokeWidth="2" />
-                  <circle cx="91" cy="68" r="9" fill="var(--p-color-bg-surface-secondary)" stroke="var(--p-color-border)" strokeWidth="2" />
-                  <path d="M42 85h49" stroke="var(--p-color-bg-fill-success)" strokeWidth="5" strokeLinecap="round" />
+                  <circle cx="76" cy="59" r="47" fill="var(--p-color-bg-surface-secondary, #f1f2f3)" />
+                  <rect x="42" y="10" width="70" height="89" rx="5" fill="var(--p-color-bg-surface, #ffffff)" stroke="var(--p-color-border, #dfe3e8)" strokeWidth="2" />
+                  <path d="M47 17h60v8H47z" fill="var(--p-color-bg-surface-secondary, #e9ecef)" />
+                  <path d="M53 62h48M53 68h30" stroke="var(--p-color-border, #dfe3e8)" strokeWidth="2.5" strokeLinecap="round" />
+                  <rect x="26" y="27" width="29" height="33" rx="3" fill="var(--p-color-bg-surface, #ffffff)" stroke="var(--p-color-border, #dfe3e8)" strokeWidth="1.5" />
+                  <path d="M37 34h7l2 7-3 7h-6l-3-4 2-6z" fill="#e2a23a" />
+                  <rect x="57" y="38" width="29" height="32" rx="3" fill="var(--p-color-bg-surface, #ffffff)" stroke="var(--p-color-border, #dfe3e8)" strokeWidth="1.5" />
+                  <path d="M66 45h11v15H66z" fill="#df6c5f" />
+                  <rect x="88" y="50" width="29" height="32" rx="3" fill="var(--p-color-bg-surface, #ffffff)" stroke="var(--p-color-border, #dfe3e8)" strokeWidth="1.5" />
+                  <path d="M94 59a8 8 0 0 1 16 0v10H94z" fill="#57a5ad" />
+                  <path d="M53 83h24" stroke="var(--p-color-border, #dfe3e8)" strokeWidth="2.5" strokeLinecap="round" />
+                  <path d="M54 94h22" stroke="#008060" strokeWidth="5" strokeLinecap="round" />
                 </svg>
                 <strong>Select the products you want to bundle.</strong>
                 <s-button variant="primary" onClick={openProductPicker} disabled={isSaving}>Select products</s-button>
@@ -781,7 +785,7 @@ export function BundleEditor({
             )}
             {mode === "create" && <>
               <hr className={styles.cardDivider} />
-              <div className={styles.continueButton}><s-button variant="primary" loading={isSaving} disabled={isSaving || !eligible} onClick={submit}>Save and continue</s-button></div>
+              <div className={styles.continueButton}><s-button variant="primary" inlineSize="fill" loading={isSaving} disabled={isSaving || !eligible} onClick={submit}>Save and continue</s-button></div>
             </>}
           </s-section>
           {mode === "edit" && stock && (

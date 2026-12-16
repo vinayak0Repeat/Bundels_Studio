@@ -251,6 +251,8 @@
 
 .emptyProducts strong {
   font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--p-color-text-secondary, #61666a);
 }
 
 .emptyProductsArt {
@@ -262,7 +264,7 @@
   height: 1px;
   margin: 1rem 0;
   border: 0;
-  background: var(--p-color-border);
+  background: var(--p-color-border, #dfe3e8);
 }
 
 .continueButton {
@@ -271,7 +273,9 @@
 }
 
 .continueButton s-button {
+  display: block;
   width: 100%;
+  min-height: 2.125rem;
 }
 
 @media (max-width: 760px) {
