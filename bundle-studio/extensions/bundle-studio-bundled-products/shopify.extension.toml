@@ -1,0 +1,18 @@
+api_version = "2026-10"
+[[extensions]]
+name = "t:name"
+handle = "bundle-studio-bundled-products"
+type = "ui_extension"
+uid = "eede92db-3b04-ffa4-7136-bf246118d41b78b0e243"
+
+# Both extension points are required
+[[extensions.targeting]]
+module = "./src/ProductDetailsConfigurationExtension.tsx"
+target = "admin.product-details.configuration.render"
+[extensions.targeting.urls]
+edit = "/bundles/products/{product_id}"
+
+
+[[extensions.targeting]]
+module = "./src/ProductVariantDetailsConfigurationExtension.tsx"
+target = "admin.product-variant-details.configuration.render"
