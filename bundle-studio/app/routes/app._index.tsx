@@ -121,13 +121,17 @@ export default function BundlesHome() {
   const isLoading = navigation.state === "loading";
 
   return (
-    <s-page heading="Bundles">
-      <s-button slot="secondary-actions" href={data.productsUrl} target="_top">
-        View in product list
-      </s-button>
-      <s-button slot="primary-action" href="/app/bundles/new" variant="primary" disabled={!data.eligible}>
-        Create bundle
-      </s-button>
+    <s-page>
+      <main className={styles.home}>
+        <header className={styles.homeHeader}>
+          <h1>Bundles</h1>
+          <div className={styles.headerActions}>
+            <s-button href={data.productsUrl} target="_top">View in product list</s-button>
+            <s-button href="/app/bundles/new" variant="primary" disabled={!data.eligible}>
+              Create bundle
+            </s-button>
+          </div>
+        </header>
 
       {!data.eligible && (
         <s-banner tone="warning" heading="Bundles are unavailable for this store">
@@ -190,7 +194,15 @@ export default function BundlesHome() {
       {!data.error && data.bundles.length === 0 && !isLoading && (
         <s-section>
           <div className={styles.emptyState}>
-            <div className={styles.emptyMark} aria-hidden="true">▧</div>
+            <svg className={styles.emptyIllustration} viewBox="0 0 144 112" aria-hidden="true" focusable="false">
+              <ellipse cx="72" cy="100" rx="51" ry="7" fill="currentColor" opacity=".08" />
+              <path d="M28 48 72 27l44 21v44L72 111 28 91V48Z" fill="currentColor" opacity=".08" />
+              <path d="m36 53 36-17 36 17-36 18-36-18Z" fill="var(--p-color-bg-surface, #fff)" stroke="var(--p-color-border, #8c9196)" strokeWidth="2" />
+              <path d="M36 53v34l36 17V71L36 53Z" fill="var(--p-color-bg-surface-secondary, #f1f2f3)" stroke="var(--p-color-border, #8c9196)" strokeWidth="2" />
+              <path d="M72 71v33l36-17V53L72 71Z" fill="var(--p-color-bg-surface-tertiary, #e4e5e7)" stroke="var(--p-color-border, #8c9196)" strokeWidth="2" />
+              <path d="M66 69h12v30l-6 3-6-3V69Z" fill="var(--p-color-bg-fill-brand, #8a8a8a)" opacity=".8" />
+              <path d="m58 40 8-14c3-5 9-5 12 0l8 14M66 40c-9-1-13-6-10-10 4-4 10 1 16 10m6 0c9-1 13-6 10-10-4-4-10 1-16 10" fill="none" stroke="var(--p-color-border, #8c9196)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
             <h2>Create a bundle to get started</h2>
             <p>Group products and sell them as a bundle to offer more value to customers.</p>
             <s-button href="/app/bundles/new" variant="primary" disabled={!data.eligible}>
@@ -243,6 +255,8 @@ export default function BundlesHome() {
           </div>
         </s-section>
       )}
+        <footer className={styles.footer}>Learn more about <a href="https://help.shopify.com/en/manual/products/bundles" target="_blank" rel="noreferrer">creating bundles</a></footer>
+      </main>
     </s-page>
   );
 }
