@@ -4,6 +4,7 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 
 import { authenticate } from "../shopify.server";
+import "../components/app-shell.module.css";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   await authenticate.admin(request);
@@ -18,7 +19,9 @@ export default function App() {
   return (
     <AppProvider apiKey={apiKey}>
       <s-app-nav />
-      <Outlet />
+      <s-box id="bundle-studio-canvas" background="subdued">
+        <Outlet />
+      </s-box>
     </AppProvider>
   );
 }
