@@ -131,6 +131,13 @@
   width: 5.5rem;
 }
 
+.stockList {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
 .quantityValueRow {
   display: inline-flex;
   align-items: center;

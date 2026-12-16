@@ -23,6 +23,7 @@ import {
 import type { BundleDraftComponent } from "../services/bundle-form.shared";
 import type { BundleOptionSelectionInput } from "../services/bundle-domain";
 import type { AdminGraphQLClientLike } from "../services/bundle-domain.server";
+import { calculateComponentStock } from "../services/bundle-stock.shared";
 import {
   parseBundleComponents,
   parseCombineOptions,
@@ -156,6 +157,32 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     bundle.components.map((component) => component.componentProduct.id),
   );
   const { components, combineOptions } = toDraftComponents(bundle, productsById);
+  const stock = {
+    shopifyTotal: bundle.singleVariantInventory ?? bundle.totalInventory,
+    isSingleVariant: bundle.variantsCount === 1,
+    rows: calculateComponentStock(bundle.components.map((component, index) => ({
+      id: `${component.componentProduct.id}:${index}`,
+      title: component.componentProduct.title,
+      quantity: component.quantity,
+      quantityOptions: component.quantityOption,
+      variants: component.inventoryVariants,
+      selectedValues: component.optionSelections.map((selection) => ({
+        optionName: selection.componentOptionName,
+        values: selection.selectedValues,
+      })),
+    }))),
+    truncated: bundle.components.some((component) => component.inventoryVariantsTruncated),
+  };
+  const constrainedStockRows = stock.rows.filter((row) => row.bundlesAllowed !== null);
+  const computedStock = constrainedStockRows.length > 0
+    ? Math.min(...constrainedStockRows.map((row) => row.bundlesAllowed ?? Infinity))
+    : null;
+  const stockMismatch =
+    stock.isSingleVariant &&
+    computedStock !== null &&
+    !stock.truncated &&
+    !stock.rows.some((row) => row.unknown) &&
+    computedStock !== stock.shopifyTotal;
 
   const [eligibility, publishingOverview] = await Promise.all([
     fetchEligibility(admin),
@@ -174,6 +201,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     adminUrl: productAdminUrl(session.shop, productId),
     title: bundle.title,
     components,
+    stock,
+    stockMismatch,
     combineOptions,
     eligibility,
     publishing,
@@ -294,6 +323,8 @@ export default function EditBundleRoute() {
       mode="edit"
       initialTitle={data.title}
       initialComponents={data.components}
+      stock={data.stock}
+      stockMismatch={data.stockMismatch}
       initialCombineOptions={data.combineOptions}
       productAdminUrl={data.adminUrl}
       eligible={data.eligibility.eligible}

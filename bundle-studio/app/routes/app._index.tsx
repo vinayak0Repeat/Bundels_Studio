@@ -4,6 +4,8 @@ import { authenticate } from "../shopify.server";
 import { deleteBundleRecord, listBundleRecordIds } from "../services/bundle-records.server";
 import { listBundles } from "../services/bundles.server";
 import type { BundleProductSummary } from "../services/bundles.server";
+import { fetchBundleMetrics } from "../services/dashboard-metrics.server";
+import type { DashboardMetricsResult } from "../services/dashboard-metrics.server";
 import styles from "../components/bundle-list.module.css";
 
 interface BundlesFeatureResponse {
@@ -45,8 +47,23 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const staleIds = ids.filter((id) => !liveIds.has(id));
     await Promise.all(staleIds.map((id) => deleteBundleRecord(session.shop, id)));
 
+    let metrics: DashboardMetricsResult | null = null;
+    let metricsError: string | null = null;
+    try {
+      metrics = await fetchBundleMetrics(
+        admin,
+        bundles.map(({ id, title }) => ({ id, title })),
+        new Date(),
+        shop.currencyCode ?? "USD",
+      );
+    } catch (error) {
+      metricsError = error instanceof Error ? error.message : "Bundle metrics could not be loaded.";
+    }
+
     return {
       bundles,
+      metrics,
+      metricsError,
       currencyCode: shop.currencyCode ?? "USD",
       eligible: shop.features.bundles.eligibleForBundles,
       ineligibilityReason: shop.features.bundles.ineligibilityReason,
@@ -56,6 +73,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   } catch (error) {
     return {
       bundles: [] as BundleProductSummary[],
+      metrics: null as DashboardMetricsResult | null,
+      metricsError: error instanceof Error ? error.message : "Bundle metrics could not be loaded.",
       currencyCode: "USD",
       eligible: false,
       ineligibilityReason: null,
@@ -88,6 +107,14 @@ function productRouteId(productId: string) {
   return productId.split("/").at(-1) ?? productId;
 }
 
+function formatMetricMoney(amount: number, currencyCode: string) {
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currencyCode}`;
+  }
+}
+
 export default function BundlesHome() {
   const data = useLoaderData<typeof loader>();
   const navigation = useNavigation();
@@ -113,6 +140,52 @@ export default function BundlesHome() {
         </s-banner>
       )}
       {isLoading && <s-spinner accessibilityLabel="Loading bundles" />}
+
+      <s-section heading="Last 30 days">
+        {data.metricsError ? (
+          <s-banner tone="critical" heading="Metrics could not be loaded">
+            {data.metricsError}
+          </s-banner>
+        ) : isLoading && !data.metrics ? (
+          <s-spinner accessibilityLabel="Loading bundle metrics" />
+        ) : data.metrics ? (
+          <>
+            {data.metrics.notice && <s-banner tone="info">{data.metrics.notice}</s-banner>}
+            <div className={styles.metricsGrid}>
+              <div className={styles.metricTile}>
+                <span>Bundle total sales</span>
+                <strong>{formatMetricMoney(data.metrics.totalSales, data.metrics.currencyCode)}</strong>
+                <small>30 days · gross of refunds</small>
+              </div>
+              <div className={styles.metricTile}>
+                <span>Bundle orders</span>
+                <strong>{data.metrics.orderCount}</strong>
+                <small>30 days</small>
+              </div>
+              <div className={styles.metricTile}>
+                <span>Top total sales</span>
+                {data.metrics.topSales ? (
+                  <Link to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.topSales.productId))}`}>
+                    <strong>{data.metrics.topSales.title}</strong>
+                    <small>{formatMetricMoney(data.metrics.topSales.sales, data.metrics.currencyCode)}</small>
+                    <small>30 days</small>
+                  </Link>
+                ) : <><strong>No data</strong><small>30 days</small></>}
+              </div>
+              <div className={styles.metricTile}>
+                <span>Most ordered</span>
+                {data.metrics.mostOrdered ? (
+                  <Link to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.mostOrdered.productId))}`}>
+                    <strong>{data.metrics.mostOrdered.title}</strong>
+                    <small>{data.metrics.mostOrdered.units} bundles</small>
+                    <small>30 days</small>
+                  </Link>
+                ) : <><strong>No data</strong><small>30 days</small></>}
+              </div>
+            </div>
+          </>
+        ) : null}
+      </s-section>
 
       {!data.error && data.bundles.length === 0 && !isLoading && (
         <s-section>
@@ -156,7 +229,15 @@ export default function BundlesHome() {
                     {bundle.status === "ACTIVE" ? "Active" : "Draft"}
                   </s-badge>
                 </span>
-                <span>Bundle with {bundle.variantsCount} variants</span>
+                <span>
+                  {bundle.variantsCount === 1 ? (
+                    <s-badge tone={(bundle.singleVariantInventory ?? bundle.totalInventory) === 0 ? "critical" : "info"}>
+                      {(bundle.singleVariantInventory ?? bundle.totalInventory) === 0
+                        ? "Out of stock"
+                        : `Bundle with ${bundle.singleVariantInventory ?? bundle.totalInventory} in stock`}
+                    </s-badge>
+                  ) : `Bundle with ${bundle.variantsCount} variants`}
+                </span>
               </Link>
             ))}
           </div>

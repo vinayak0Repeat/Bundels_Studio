@@ -12,6 +12,7 @@ import {
 } from "../services/bundle-form.shared";
 import { LIMITS } from "../services/bundle-validation";
 import type { ShopifyUserError } from "../services/bundle-domain";
+import type { ComponentStockRow } from "../services/bundle-stock.shared";
 import styles from "./bundle-editor.module.css";
 
 export interface BundleEditorActionData {
@@ -44,6 +45,8 @@ interface Props {
   ineligibilityReason: string | null;
   /** Edit mode only: current publishing state for the Publishing card. */
   publishing?: PublishingCardData;
+  stock?: { shopifyTotal: number; isSingleVariant: boolean; rows: ComponentStockRow[]; truncated: boolean };
+  stockMismatch?: boolean;
 }
 
 interface PickerProduct {
@@ -106,6 +109,8 @@ export function BundleEditor({
   eligible,
   ineligibilityReason,
   publishing,
+  stock,
+  stockMismatch,
 }: Props) {
   const shopify = useAppBridge();
   const navigate = useNavigate();
@@ -742,6 +747,41 @@ export function BundleEditor({
               </p>
             )}
           </s-section>
+          {mode === "edit" && stock && (
+            <s-section heading="Stock">
+              <p>{stock.isSingleVariant ? "Shopify bundle stock" : "Shopify total inventory across variants"}: <strong>{stock.shopifyTotal}</strong></p>
+              {stockMismatch && (
+                <s-banner tone="warning">
+                  The component calculation differs from Shopify&apos;s bundle stock. Shopify&apos;s number above is authoritative.
+                </s-banner>
+              )}
+              <p>Component limits use sellable inventory across locations. Shopify&apos;s bundle quantity above is authoritative.</p>
+              {stock.truncated && (
+                <s-banner tone="warning">Some components have more than 250 selected variants; component details may be incomplete.</s-banner>
+              )}
+              {stock.rows.length === 0 ? <p>No component stock details are available.</p> : (
+                <ul className={styles.stockList}>
+                  {stock.rows.map((row, index) => (
+                    <li key={`${row.componentId}-${row.variantId}-${row.quantityName ?? row.requiredQuantity}-${index}`}>
+                      <strong>{row.componentTitle}</strong>
+                      {row.variantTitle !== "Default Title" && ` · ${row.variantTitle}`}
+                      {row.unconstrained ? (
+                        <span> — does not limit stock ({row.tracked ? "continue selling" : "inventory untracked"})</span>
+                      ) : row.unknown ? (
+                        <span> — availability not returned by Shopify</span>
+                      ) : (
+                        <span>
+                          {row.quantityName ? ` — ${row.quantityName} (qty ${row.requiredQuantity})` : ` — ${row.requiredQuantity} per bundle`}
+                          {`: ${row.available} available ÷ ${row.requiredQuantity} = ${row.bundlesAllowed} bundles`}
+                          {row.limiting && <strong> · limiting component</strong>}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </s-section>
+          )}
           {mode === "edit" && publishing && (
             <s-section heading="Publishing">
               <ul className={styles.publishingList}>

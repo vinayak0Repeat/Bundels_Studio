@@ -20,6 +20,8 @@ import {
   upsertBundleRecord,
 } from "../services/bundle-records.server";
 import type { AdminGraphQLClientLike } from "../services/bundle-domain.server";
+import { fetchBundleMetrics } from "../services/dashboard-metrics.server";
+import { calculateComponentStock } from "../services/bundle-stock.shared";
 
 // DEV ONLY: live Shopify bundle mutations against products on the dev store.
 // Production requests are rejected by both loader and action.
@@ -178,7 +180,8 @@ type Scenario =
   | "quantity-option"
   | "duplicate"
   | "combined"
-  | "publish";
+  | "publish"
+  | "metrics-stock";
 
 const SCENARIOS: Scenario[] = [
   "fixed",
@@ -187,6 +190,7 @@ const SCENARIOS: Scenario[] = [
   "duplicate",
   "combined",
   "publish",
+  "metrics-stock",
 ];
 
 interface Step {
@@ -228,6 +232,49 @@ async function runScenario(
   }
 
   try {
+    if (scenario === "metrics-stock") {
+      const ids = await listBundleRecordIds(shop);
+      const bundles = await listBundles(admin, ids);
+      const metrics = await fetchBundleMetrics(admin, bundles.map(({ id, title }) => ({ id, title })));
+      record("Read-only 30-day metrics", metrics);
+      const stocks = [];
+      for (const bundle of bundles) {
+        const detail = await getBundle(admin, bundle.id);
+        if (!detail) continue;
+        const componentStockInputs = detail.components.map((component, index) => ({
+          id: `${component.componentProduct.id}:${index}`,
+          title: component.componentProduct.title,
+          quantity: component.quantity,
+          quantityOptions: component.quantityOption,
+          variants: component.inventoryVariants,
+          selectedValues: component.optionSelections.map((selection) => ({
+            optionName: selection.componentOptionName,
+            values: selection.selectedValues,
+          })),
+        }));
+        const stockRows = calculateComponentStock(componentStockInputs);
+        stocks.push({
+          id: bundle.id,
+          title: bundle.title,
+          variantsCount: bundle.variantsCount,
+          shopifyTotalInventory: bundle.totalInventory,
+          components: detail.components.map((component, index) => {
+            const componentId = `${component.componentProduct.id}:${index}`;
+            return {
+              id: componentId,
+              title: component.componentProduct.title,
+              quantity: component.quantity,
+              quantityOption: component.quantityOption,
+              selectedVariants: component.inventoryVariants,
+              stockRows: stockRows.filter((row) => row.componentId === componentId),
+              variantsTruncated: component.inventoryVariantsTruncated,
+            };
+          }),
+        });
+      }
+      record("Read-only Shopify bundle stock", stocks);
+    }
+
     if (scenario === "fixed" || scenario === "multipack") {
       const liquid = await findProductByTitle(
         admin,
@@ -707,10 +754,9 @@ export default function DevBundleTest() {
     <s-page heading="Bundle Studio live test">
       <s-section heading="Development only">
         <s-paragraph>
-          These buttons create and immediately delete temporary bundle products
-          (and, for the combined scenario, two temporary &quot;BS Phase3 Combine&quot;
-          products) using existing component products. Do not use this route
-          in production.
+          Bundle round-trip buttons create and delete temporary products. The
+          metrics and stock check reads live data without creating or changing
+          products, orders, or inventory. Do not use this route in production.
         </s-paragraph>
         <form method="post">
           <button type="submit" name="scenario" value="fixed">
@@ -730,6 +776,9 @@ export default function DevBundleTest() {
           </button>{" "}
           <button type="submit" name="scenario" value="publish">
             Run publish/unpublish round trip
+          </button>
+          <button type="submit" name="scenario" value="metrics-stock">
+            Run metrics and stock check (read only)
           </button>
         </form>
       </s-section>
