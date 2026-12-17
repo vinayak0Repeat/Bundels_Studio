@@ -7,6 +7,7 @@ import type { BundleProductSummary } from "../services/bundles.server";
 import { fetchBundleMetrics } from "../services/dashboard-metrics.server";
 import type { DashboardMetricsResult } from "../services/dashboard-metrics.server";
 import styles from "../components/bundle-list.module.css";
+import { formatShopCurrency, formatShopPriceRange } from "../services/dashboard-format.shared";
 
 interface BundlesFeatureResponse {
   data?: {
@@ -89,30 +90,37 @@ function productsListUrl(shop: string) {
   return `https://admin.shopify.com/store/${encodeURIComponent(storeSlug)}/products?query=bundles%3Atrue`;
 }
 
-function formatPrice(price: string | null, currencyCode: string) {
-  if (price === null) return "—";
-  const amount = Number(price);
-  if (!Number.isFinite(amount)) return price;
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: currencyCode,
-    }).format(amount);
-  } catch {
-    return `${price} ${currencyCode}`;
-  }
-}
-
 function productRouteId(productId: string) {
   return productId.split("/").at(-1) ?? productId;
 }
 
-function formatMetricMoney(amount: number, currencyCode: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode }).format(amount);
-  } catch {
-    return `${amount.toFixed(2)} ${currencyCode}`;
-  }
+function inventoryDisplay(bundle: BundleProductSummary) {
+  const quantity = bundle.variantsCount === 1
+    ? bundle.singleVariantInventory ?? bundle.totalInventory
+    : null;
+  const outOfStock = bundle.variantsCount === 1 ? quantity === 0 : bundle.totalInventory === 0;
+  return {
+    text: quantity === null ? `Bundle with ${bundle.variantsCount} variants` : `Bundle with ${quantity} in stock`,
+    outOfStock,
+  };
+}
+
+function Sparkline({ values, label }: { values: number[]; label: string }) {
+  const width = 88;
+  const height = 20;
+  const max = Math.max(...values, 0);
+  const min = Math.min(...values, 0);
+  const spread = max - min || 1;
+  const points = values.map((value, index) => {
+    const x = (index / Math.max(values.length - 1, 1)) * width;
+    const y = height - ((value - min) / spread) * (height - 2) - 1;
+    return `${x},${y}`;
+  }).join(" ");
+  return (
+    <svg className={styles.sparkline} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      <polyline points={points || `0,${height - 1} ${width},${height - 1}`} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
 }
 
 export default function BundlesHome() {
@@ -121,7 +129,8 @@ export default function BundlesHome() {
   const isLoading = navigation.state === "loading";
 
   return (
-    <s-page>
+    <s-page inlineSize="large">
+      <s-box background="transparent" padding="base">
       <main className={styles.home}>
         <header className={styles.homeHeader}>
           <h1>Bundles</h1>
@@ -145,118 +154,114 @@ export default function BundlesHome() {
       )}
       {isLoading && <s-spinner accessibilityLabel="Loading bundles" />}
 
-      <s-section heading="Last 30 days">
-        {data.metricsError ? (
-          <s-banner tone="critical" heading="Metrics could not be loaded">
-            {data.metricsError}
-          </s-banner>
-        ) : isLoading && !data.metrics ? (
-          <s-spinner accessibilityLabel="Loading bundle metrics" />
-        ) : data.metrics ? (
-          <>
-            {data.metrics.notice && <s-banner tone="info">{data.metrics.notice}</s-banner>}
-            <div className={styles.metricsGrid}>
-              <div className={styles.metricTile}>
-                <span>Bundle total sales</span>
-                <strong>{formatMetricMoney(data.metrics.totalSales, data.metrics.currencyCode)}</strong>
-                <small>30 days · gross of refunds</small>
-              </div>
-              <div className={styles.metricTile}>
-                <span>Bundle orders</span>
-                <strong>{data.metrics.orderCount}</strong>
-                <small>30 days</small>
-              </div>
-              <div className={styles.metricTile}>
-                <span>Top total sales</span>
-                {data.metrics.topSales ? (
-                  <Link to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.topSales.productId))}`}>
-                    <strong>{data.metrics.topSales.title}</strong>
-                    <small>{formatMetricMoney(data.metrics.topSales.sales, data.metrics.currencyCode)}</small>
-                    <small>30 days</small>
-                  </Link>
-                ) : <><strong>No data</strong><small>30 days</small></>}
-              </div>
-              <div className={styles.metricTile}>
-                <span>Most ordered</span>
-                {data.metrics.mostOrdered ? (
-                  <Link to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.mostOrdered.productId))}`}>
-                    <strong>{data.metrics.mostOrdered.title}</strong>
-                    <small>{data.metrics.mostOrdered.units} bundles</small>
-                    <small>30 days</small>
-                  </Link>
-                ) : <><strong>No data</strong><small>30 days</small></>}
+      {data.metricsError && <s-banner tone="critical" heading="Metrics could not be loaded">{data.metricsError}</s-banner>}
+      {data.metrics?.notice && <s-banner tone="info">{data.metrics.notice}</s-banner>}
+      {isLoading && !data.metrics && <s-spinner accessibilityLabel="Loading bundle metrics" />}
+      {!data.metricsError && data.metrics && (
+        <>
+          <s-box background="base" borderWidth="base" borderColor="base" borderRadius="base" padding="none">
+          <section className={styles.metricsCard} aria-label="Bundle metrics for the last 30 days">
+            <div className={styles.periodCell}>
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M6 2.8v3M14 2.8v3M3 8h14" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
+              <span>30 days</span>
+            </div>
+            <div className={styles.metricTile}>
+              <strong className={styles.metricLabel}>Bundle total sales</strong>
+              <div className={styles.metricValueLine}>
+                <span className={styles.metricValue}>{formatShopCurrency(data.metrics.totalSales, data.metrics.currencyCode)}</span>
+                <Sparkline values={data.metrics.daily.map((day) => day.sales)} label="Daily bundle sales over the last 30 days" />
               </div>
             </div>
-          </>
-        ) : null}
-      </s-section>
+            <div className={styles.metricTile}>
+              <strong className={styles.metricLabel}>Bundle orders</strong>
+              <div className={styles.metricValueLine}>
+                <span className={styles.metricValue}>{data.metrics.orderCount}</span>
+                <Sparkline values={data.metrics.daily.map((day) => day.orders)} label="Daily bundle orders over the last 30 days" />
+              </div>
+            </div>
+            <div className={styles.metricTile}>
+              <strong className={styles.metricLabel}>Top total sales</strong>
+              {data.metrics.topSales ? (
+                <Link className={styles.rankingValue} title={`${formatShopCurrency(data.metrics.topSales.sales, data.metrics.currencyCode)} ${data.metrics.topSales.title}`} to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.topSales.productId))}`}>
+                  {formatShopCurrency(data.metrics.topSales.sales, data.metrics.currencyCode)} <span>{data.metrics.topSales.title}</span>
+                </Link>
+              ) : <s-text color="subdued">No data</s-text>}
+            </div>
+            <div className={styles.metricTile}>
+              <strong className={styles.metricLabel}>Most ordered</strong>
+              {data.metrics.mostOrdered ? (
+                <Link className={styles.rankingValue} title={`${data.metrics.mostOrdered.units} ${data.metrics.mostOrdered.title}`} to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.mostOrdered.productId))}`}>
+                  {data.metrics.mostOrdered.units} <span>{data.metrics.mostOrdered.title}</span>
+                </Link>
+              ) : <s-text color="subdued">No data</s-text>}
+            </div>
+          </section>
+          </s-box>
+          <p className={styles.metricsNote}><s-text color="subdued">Figures cover the last 30 days and are gross of refunds.</s-text></p>
+        </>
+      )}
 
       {!data.error && data.bundles.length === 0 && !isLoading && (
-        <s-section>
+        <s-box background="base" borderWidth="base" borderColor="base" borderRadius="base" padding="none">
           <div className={styles.emptyState}>
             <svg className={styles.emptyIllustration} viewBox="0 0 144 112" aria-hidden="true" focusable="false">
               <ellipse cx="72" cy="100" rx="51" ry="7" fill="currentColor" opacity=".08" />
               <path d="M28 48 72 27l44 21v44L72 111 28 91V48Z" fill="currentColor" opacity=".08" />
-              <path d="m36 53 36-17 36 17-36 18-36-18Z" fill="var(--p-color-bg-surface, #fff)" stroke="var(--p-color-border, #8c9196)" strokeWidth="2" />
-              <path d="M36 53v34l36 17V71L36 53Z" fill="var(--p-color-bg-surface-secondary, #f1f2f3)" stroke="var(--p-color-border, #8c9196)" strokeWidth="2" />
-              <path d="M72 71v33l36-17V53L72 71Z" fill="var(--p-color-bg-surface-tertiary, #e4e5e7)" stroke="var(--p-color-border, #8c9196)" strokeWidth="2" />
-              <path d="M66 69h12v30l-6 3-6-3V69Z" fill="var(--p-color-bg-fill-brand, #8a8a8a)" opacity=".8" />
-              <path d="m58 40 8-14c3-5 9-5 12 0l8 14M66 40c-9-1-13-6-10-10 4-4 10 1 16 10m6 0c9-1 13-6 10-10-4-4-10 1-16 10" fill="none" stroke="var(--p-color-border, #8c9196)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="m36 53 36-17 36 17-36 18-36-18Z" fill="currentColor" opacity=".04" stroke="currentColor" strokeWidth="2" />
+              <path d="M36 53v34l36 17V71L36 53Z" fill="currentColor" opacity=".1" stroke="currentColor" strokeWidth="2" />
+              <path d="M72 71v33l36-17V53L72 71Z" fill="currentColor" opacity=".16" stroke="currentColor" strokeWidth="2" />
+              <path d="M66 69h12v30l-6 3-6-3V69Z" fill="currentColor" opacity=".4" />
+              <path d="m58 40 8-14c3-5 9-5 12 0l8 14M66 40c-9-1-13-6-10-10 4-4 10 1 16 10m6 0c9-1 13-6 10-10-4-4-10 1-16 10" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <h2>Create a bundle to get started</h2>
-            <p>Group products and sell them as a bundle to offer more value to customers.</p>
+            <p><s-text color="subdued">Group products and sell them as a bundle to offer more value to customers.</s-text></p>
             <s-button href="/app/bundles/new" variant="primary" disabled={!data.eligible}>
               Create bundle
             </s-button>
           </div>
-        </s-section>
+        </s-box>
       )}
 
       {!data.error && data.bundles.length > 0 && (
-        <s-section>
-          <div className={styles.bundleList} aria-label="Your bundles">
-            <div className={`${styles.bundleRow} ${styles.listHeader}`}>
-              <span>Product</span>
-              <span>Price</span>
-              <span>Status</span>
-              <span>Inventory</span>
-            </div>
+        <s-box background="base" borderWidth="base" borderColor="base" borderRadius="base" padding="none">
+            <table className={styles.bundleTable}>
+              <thead><tr><th scope="col" aria-label="Image"></th><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Inventory</th><th scope="col" className={styles.priceHeading}>Price</th></tr></thead>
+              <tbody>
             {data.bundles.map((bundle) => (
-              <Link
-                className={styles.bundleRow}
-                to={`/app/bundles/${encodeURIComponent(productRouteId(bundle.id))}`}
-                key={bundle.id}
-              >
-                <span className={styles.productCell}>
+              <tr className={styles.bundleRow} key={bundle.id}>
+                <td className={styles.thumbCell}>
                   {bundle.imageUrl ? (
                     <img src={bundle.imageUrl} alt="" />
                   ) : (
-                    <span className={styles.imagePlaceholder} aria-hidden="true">▧</span>
+                    <span className={styles.imagePlaceholder} aria-hidden="true">
+                      <svg viewBox="0 0 20 20" focusable="false"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3"/><circle cx="7" cy="8" r="1.5" fill="currentColor"/><path d="m4 15 4.2-4 2.6 2 2.2-2 3 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/></svg>
+                    </span>
                   )}
-                  <strong>{bundle.title}</strong>
-                </span>
-                <span>{formatPrice(bundle.price, data.currencyCode)}</span>
-                <span>
+                </td>
+                <td className={styles.titleCell}><Link to={`/app/bundles/${encodeURIComponent(productRouteId(bundle.id))}`} title={bundle.title}>{bundle.title}</Link></td>
+                <td>
                   <s-badge tone={bundle.status === "ACTIVE" ? "success" : "warning"}>
                     {bundle.status === "ACTIVE" ? "Active" : "Draft"}
                   </s-badge>
-                </span>
-                <span>
-                  {bundle.variantsCount === 1 ? (
-                    <s-badge tone={(bundle.singleVariantInventory ?? bundle.totalInventory) === 0 ? "critical" : "info"}>
-                      {(bundle.singleVariantInventory ?? bundle.totalInventory) === 0
-                        ? "Out of stock"
-                        : `Bundle with ${bundle.singleVariantInventory ?? bundle.totalInventory} in stock`}
-                    </s-badge>
-                  ) : `Bundle with ${bundle.variantsCount} variants`}
-                </span>
-              </Link>
+                </td>
+                <td className={styles.inventoryCell}>
+                  {(() => {
+                    const inventory = inventoryDisplay(bundle);
+                    return inventory.outOfStock
+                      ? <s-text tone="critical">{inventory.text}</s-text>
+                      : <span>{inventory.text}</span>;
+                  })()}
+                </td>
+                <td className={styles.priceCell}>{formatShopPriceRange(bundle.priceRange, data.currencyCode)}</td>
+              </tr>
             ))}
-          </div>
-        </s-section>
+              </tbody>
+            </table>
+        </s-box>
       )}
-        <footer className={styles.footer}>Learn more about <a href="https://help.shopify.com/en/manual/products/bundles" target="_blank" rel="noreferrer">creating bundles</a></footer>
+        <footer className={styles.footer}><s-text color="subdued">Learn more about <s-link href="https://help.shopify.com/en/manual/products/bundles" target="_blank">creating bundles</s-link></s-text></footer>
       </main>
+      </s-box>
     </s-page>
   );
 }
