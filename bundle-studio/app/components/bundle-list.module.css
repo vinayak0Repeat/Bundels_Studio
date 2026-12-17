@@ -36,16 +36,19 @@
   border-radius: 0.75rem;
 }
 
-.periodCell, .metricTile { min-width: 0; padding: 0.65rem 0.8rem; }
+.periodCell { min-width: 0; padding: 0.65rem 0.8rem; }
 .periodCell { display: flex; align-items: center; gap: 0.4rem; border-right: 1px solid var(--p-color-border, currentColor); font-size: 0.75rem; white-space: nowrap; }
 .periodCell svg { width: 1rem; height: 1rem; flex: none; }
-.metricTile { display: grid; align-content: center; gap: 0.35rem; }
+.metricTile { min-width: 0; }
 .metricLinkContainer { position: relative; z-index: 1; min-width: 0; }
 .metricLinkContainer > s-clickable { display: grid; align-content: center; gap: 0.35rem; inline-size: 100%; min-width: 0; padding: 0.65rem 0.8rem; border-radius: 0.5rem; color: inherit; text-decoration: none; transition: background-color 120ms ease; }
 .metricLinkContainer > s-clickable:hover { cursor: pointer; }
 .metricLinkContainer > s-clickable:focus-visible { outline: 2px solid var(--p-color-border-focus, currentColor); outline-offset: -2px; }
+.metricTileActive { position: relative; z-index: 2; }
+.metricTile > s-box { display: grid; align-content: center; gap: 0.35rem; inline-size: 100%; min-width: 0; box-sizing: border-box; padding: 0.65rem 0.8rem; border-radius: 0.5rem; }
 .metricLabel { font-size: 0.75rem; line-height: 1.25; }
 .metricLinkContainer .metricLabel { padding: 0; background: transparent; text-decoration: underline dotted; text-underline-offset: 0.2em; }
+.metricTile .metricLabel { text-decoration: underline dotted; text-underline-offset: 0.2em; }
 .metricLinkContainer .metricValueLine, .metricLinkContainer .metricValue, .metricLinkContainer .sparkline { padding: 0; background: transparent; text-decoration: none; }
 .metricLinkContainer .metricValue { font-weight: 400; }
 .metricTooltip { position: absolute; z-index: 20; inset-block-start: calc(100% + 0.5rem); inset-inline-start: 0; display: grid; gap: 0.25rem; box-sizing: border-box; width: min(18.75rem, calc(100vw - 2rem)); padding: 0.7rem 0.85rem; border-radius: 0.5rem; background: var(--p-color-bg-surface-inverse, #303030); color: var(--p-color-text-inverse, #fff); box-shadow: var(--p-shadow-300, 0 4px 12px rgb(0 0 0 / 20%)); font-size: 0.875rem; line-height: 1.4; }
