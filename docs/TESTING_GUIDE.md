@@ -157,13 +157,15 @@ because orders contain customer data:
 
 ### 1.5 Known Windows Prisma file-lock note
 
-The app's local SQLite database lives at `bundle-studio/prisma/dev.sqlite`
-(never committed). On Windows, the running dev server **holds the file lock**,
-so `npm run setup` (`prisma migrate deploy`) or deleting/moving `dev.sqlite`
-fails while the server runs (typical errors: `SQLITE_BUSY: database is
-locked`, `EPERM`/"file is being used by another process"). **Stop the dev
-server (Ctrl+C in its terminal) before running setup/migrations or touching
-the file**, then start it again.
+The database is PostgreSQL (connection set via `DATABASE_URL`; the old local
+`bundle-studio/prisma/dev.sqlite` file is no longer used). On Windows, the
+running dev server **holds a lock on the generated Prisma query engine**
+(`node_modules/.prisma/client/query_engine-windows.dll.node`), so
+`prisma generate` — and with it `npm run setup` — fails with `EPERM` on the
+engine rename while the server runs. **Stop the dev server (Ctrl+C in its
+terminal) before running `prisma generate`/setup/migrations**, then start it
+again — and make sure `DATABASE_URL` points at a reachable PostgreSQL database
+first.
 
 ### 1.6 Store data you must never touch or delete
 
