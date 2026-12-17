@@ -193,7 +193,7 @@ export function BundleEditor({
           : "The bundle was created, but Shopify admin could not be opened.",
       );
     });
-  }, [actionData, currentSnapshot, mode, shopify.intents.invoke]);
+  }, [actionData, currentSnapshot, mode, shopify]);
 
   // Refresh the publishing card after publish/unpublish actions finish.
   useEffect(() => {
