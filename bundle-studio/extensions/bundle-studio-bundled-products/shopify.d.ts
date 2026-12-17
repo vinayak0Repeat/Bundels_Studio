@@ -13,6 +13,14 @@ declare module './src/ProductVariantDetailsConfigurationExtension.tsx' {
 }
 
 //@ts-ignore
+declare module './src/ComponentList.tsx' {
+  const shopify:
+    | import('@shopify/ui-extensions/admin.product-details.configuration.render').Api
+    | import('@shopify/ui-extensions/admin.product-variant-details.configuration.render').Api;
+  const globalThis: { shopify: typeof shopify };
+}
+
+//@ts-ignore
 declare module './src/bundle-summary.ts' {
   const shopify:
     | import('@shopify/ui-extensions/admin.product-details.configuration.render').Api
