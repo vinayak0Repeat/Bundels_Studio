@@ -686,6 +686,11 @@ export function BundleEditor({
                     ? quantityOptionDraft.option
                     : component.quantityOption;
                   const quantityOptionErrors = isDraftOption ? quantityOptionDraft.errors : [];
+                  // The draft always keeps one empty trailing row to add the next
+                  // value; the real value count excludes it (max 10 values).
+                  const namedQuantityValues = quantityOption
+                    ? quantityOption.values.filter((value) => value.name.trim()).length
+                    : 0;
                   return (
                     <div className={styles.componentRow} key={`${component.id}-${index}`}>
                       <div className={styles.componentRowPanel}>
@@ -776,45 +781,56 @@ export function BundleEditor({
                             <div className={styles.quantityOptionColumns} aria-hidden="true">
                               <strong>Option value</strong><strong>Quantity</strong><span />
                             </div>
-                            {quantityOption.values.map((value, valueIndex) => (
-                              <div className={styles.quantityValueRow} key={`${value.name}-${valueIndex}`}>
-                                <s-text-field
-                                  label={`Option value for ${component.title}`}
-                                  labelAccessibilityVisibility="exclusive"
-                                  value={value.name}
-                                  disabled={isSaving}
-                                  onInput={(event) => updateQuantityOptionName(index, valueIndex, fieldValue(event))}
-                                />
-                                <div className={styles.quantityValueInput}>
-                                  <span aria-hidden="true">×</span>
-                                  <s-number-field
-                                    label={`Quantity for ${component.title}`}
+                            {quantityOption.values.map((value, valueIndex) => {
+                              const isTrailingDraftRow =
+                                isDraftOption &&
+                                valueIndex === quantityOption.values.length - 1 &&
+                                !value.name.trim();
+                              return (
+                                <div className={styles.quantityValueRow} key={`${value.name}-${valueIndex}`}>
+                                  <s-text-field
+                                    label={`Option value for ${component.title}`}
                                     labelAccessibilityVisibility="exclusive"
-                                    min={1}
-                                    max={LIMITS.maxQuantity}
-                                    step={1}
-                                    value={String(value.quantity)}
+                                    value={value.name}
                                     disabled={isSaving}
-                                    onInput={(event) => updateQuantityOptionValue(index, valueIndex, fieldValue(event))}
+                                    onInput={(event) => updateQuantityOptionName(index, valueIndex, fieldValue(event))}
                                   />
+                                  <div className={styles.quantityValueInput}>
+                                    <span aria-hidden="true">×</span>
+                                    <s-number-field
+                                      label={`Quantity for ${component.title}`}
+                                      labelAccessibilityVisibility="exclusive"
+                                      min={1}
+                                      max={LIMITS.maxQuantity}
+                                      step={1}
+                                      value={String(value.quantity)}
+                                      disabled={isSaving}
+                                      onInput={(event) => updateQuantityOptionValue(index, valueIndex, fieldValue(event))}
+                                    />
+                                  </div>
+                                  {!isTrailingDraftRow && (
+                                    <s-button
+                                      variant="tertiary"
+                                      tone="critical"
+                                      accessibilityLabel={`Remove quantity ${value.name || value.quantity}`}
+                                      disabled={isSaving}
+                                      onClick={() => removeQuantityOptionValue(index, valueIndex)}
+                                    >
+                                      ×
+                                    </s-button>
+                                  )}
                                 </div>
-                                <s-button
-                                  variant="tertiary"
-                                  tone="critical"
-                                  accessibilityLabel={`Remove quantity ${value.name || value.quantity}`}
-                                  disabled={isSaving}
-                                  onClick={() => removeQuantityOptionValue(index, valueIndex)}
-                                >
-                                  ×
-                                </s-button>
-                              </div>
-                            ))}
+                              );
+                            })}
                             {quantityOptionErrors.length > 0 && <ul className={styles.quantityOptionErrors} role="alert">
                               {quantityOptionErrors.map((error) => <li key={error}>{error}</li>)}
                             </ul>}
                             <s-button
                               variant="secondary"
-                              disabled={isSaving || quantityOption.values.length >= 10}
+                              disabled={isSaving
+                                || (isDraftOption
+                                  ? namedQuantityValues >= 10
+                                  : quantityOption.values.length >= 10)}
                               onClick={() => addQuantityOptionValue(index)}
                             >
                               Add quantity
