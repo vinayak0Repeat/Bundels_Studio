@@ -13,6 +13,10 @@ import {
 import { LIMITS } from "../services/bundle-validation";
 import type { ShopifyUserError } from "../services/bundle-domain";
 import type { ComponentStockRow } from "../services/bundle-stock.shared";
+import {
+  BUNDLE_PRODUCT_FILTER_QUERY,
+  isBundlePickerProduct,
+} from "./bundle-picker.shared";
 import styles from "./bundle-editor.module.css";
 
 export interface BundleEditorActionData {
@@ -54,6 +58,8 @@ interface PickerProduct {
   title: string;
   images: { originalSrc: string }[];
   options: { id: string; name: string; values: string[] }[];
+  hasVariantsThatRequiresComponents?: boolean;
+  variants?: { requiresComponents?: boolean }[];
 }
 
 function fieldValue(event: Event): string {
@@ -210,8 +216,8 @@ export function BundleEditor({
         type: "product",
         action: "add",
         multiple: LIMITS.maxComponents,
-        filter: { variants: false },
-        selectionIds: [...new Set(components.map(({ id }) => id))].map((id) => ({ id })),
+        filter: { variants: false, query: BUNDLE_PRODUCT_FILTER_QUERY },
+        selectionIds: [...new Set(components.filter((component) => !isBundlePickerProduct(component)).map(({ id }) => id))].map((id) => ({ id })),
       });
       if (!picked) return;
       const previousById = new Map<string, BundleDraftComponent[]>();
@@ -221,7 +227,11 @@ export function BundleEditor({
         previousById.set(component.id, group);
       }
       const selected = picked as unknown as PickerProduct[];
-      const next: BundleDraftComponent[] = selected.flatMap((product) => {
+      const selectedBundleProducts = selected.filter(isBundlePickerProduct);
+      if (selectedBundleProducts.length > 0) {
+        setPickerError("Bundle products can’t be added as components and were skipped.");
+      }
+      const next: BundleDraftComponent[] = selected.filter((product) => !isBundlePickerProduct(product)).flatMap((product) => {
         const existing = previousById.get(product.id) ?? [];
         const productData = {
           id: product.id,
