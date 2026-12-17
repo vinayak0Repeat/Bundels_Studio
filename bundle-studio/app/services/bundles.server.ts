@@ -204,6 +204,19 @@ const LIST_BUNDLES_QUERY = /* GraphQL */ `
         variantsCount {
           count
         }
+        priceRangeV2 {
+          minVariantPrice { amount }
+          maxVariantPrice { amount }
+        }
+        bundleComponents(first: 1) {
+          edges {
+            node {
+              componentProduct {
+                featuredMedia { preview { image { url } } }
+              }
+            }
+          }
+        }
         variants(first: 1) {
           edges {
             node {
@@ -235,6 +248,7 @@ export interface BundleProductSummary {
   totalInventory: number;
   singleVariantInventory: number | null;
   price: string | null;
+  priceRange: { min: string; max: string };
   imageUrl: string | null;
 }
 
@@ -585,10 +599,24 @@ interface SummaryProduct {
   variantsCount: { count: number } | null;
   totalInventory: number;
   variants: { edges: { node: { id?: string; price: string; inventoryQuantity?: number | null } }[] };
+  priceRangeV2?: { minVariantPrice: { amount: string }; maxVariantPrice: { amount: string } } | null;
+  bundleComponents?: {
+    edges: {
+      node: {
+        componentProduct: {
+          featuredMedia: {
+            preview: { image: { url: string } | null } | null;
+          } | null;
+        };
+      };
+    }[];
+  } | null;
   featuredMedia: { preview: { image: { url: string } | null } | null } | null;
 }
 
 function toSummary(product: SummaryProduct): BundleProductSummary {
+  const bundleImageUrl = product.featuredMedia?.preview?.image?.url ?? null;
+  const firstComponentImageUrl = product.bundleComponents?.edges[0]?.node.componentProduct.featuredMedia?.preview?.image?.url ?? null;
   return {
     id: product.id,
     title: product.title,
@@ -601,8 +629,15 @@ function toSummary(product: SummaryProduct): BundleProductSummary {
         ? product.variants.edges[0]?.node.inventoryQuantity ?? null
         : null,
     price: product.variants.edges[0]?.node.price ?? null,
-    imageUrl: product.featuredMedia?.preview?.image?.url ?? null,
+    priceRange: product.priceRangeV2
+      ? { min: product.priceRangeV2.minVariantPrice.amount, max: product.priceRangeV2.maxVariantPrice.amount }
+      : { min: product.variants.edges[0]?.node.price ?? "0", max: product.variants.edges[0]?.node.price ?? "0" },
+    imageUrl: chooseBundleImageUrl(bundleImageUrl, firstComponentImageUrl),
   };
+}
+
+export function chooseBundleImageUrl(bundleImageUrl: string | null, firstComponentImageUrl: string | null): string | null {
+  return bundleImageUrl ?? firstComponentImageUrl;
 }
 
 /** Read one bundle with its components. Returns null if the product is gone. */

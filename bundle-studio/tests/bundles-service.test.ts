@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createBundle,
+  chooseBundleImageUrl,
   deleteBundle,
   getBundle,
   listBundles,
@@ -567,10 +568,14 @@ describe("listBundles", () => {
             title: "Test Bundle",
             handle: "test-bundle",
             status: "ACTIVE",
-            variantsCount: { count: 1 },
+            variantsCount: { count: 3 },
+            priceRangeV2: { minVariantPrice: { amount: "1499.90" }, maxVariantPrice: { amount: "2499.90" } },
             variants: { edges: [{ node: { price: "1499.90" } }] },
             totalInventory: 12,
             featuredMedia: null,
+            bundleComponents: {
+              edges: [{ node: { componentProduct: { featuredMedia: { preview: { image: { url: "https://cdn.example/component.png" } } } } } }],
+            },
           },
           null,
         ],
@@ -584,7 +589,8 @@ describe("listBundles", () => {
     expect(bundles[0]).toMatchObject({
       id: "gid://shopify/Product/bundle1",
       price: "1499.90",
-      imageUrl: null,
+      priceRange: { min: "1499.90", max: "2499.90" },
+      imageUrl: "https://cdn.example/component.png",
     });
   });
 
@@ -606,5 +612,13 @@ describe("listBundles", () => {
     for (const call of calls) {
       expect((call.variables!.ids as string[]).length).toBeLessThanOrEqual(50);
     }
+  });
+});
+
+describe("chooseBundleImageUrl", () => {
+  it("prefers the bundle image, then the first component image, then no image", () => {
+    expect(chooseBundleImageUrl("bundle.png", "component.png")).toBe("bundle.png");
+    expect(chooseBundleImageUrl(null, "component.png")).toBe("component.png");
+    expect(chooseBundleImageUrl(null, null)).toBeNull();
   });
 });
