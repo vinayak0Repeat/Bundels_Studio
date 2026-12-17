@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "8402c07274ce3f3d8c2b8a57376246b7"
-application_url = "https://example.com"
+application_url = "https://bundles.labels.0repeat.com"
 embedded = true
 name = "Bundle Studio"
 
@@ -21,7 +21,7 @@ api_version = "2027-01"
   topics = [ "app/scopes_update" ]
 
 [auth]
-redirect_urls = [ "https://example.com/api/auth" ]
+redirect_urls = [ "https://bundles.labels.0repeat.com/api/auth" ]
 
 [build]
 include_config_on_deploy = true
