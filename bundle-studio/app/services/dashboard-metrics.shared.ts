@@ -16,7 +16,14 @@ export interface MetricLineItem {
 
 export interface MetricOrder {
   id: string;
+  createdAt?: string;
   lineItems: MetricLineItem[];
+}
+
+export interface DailyBundleMetric {
+  date: string;
+  sales: number;
+  orders: number;
 }
 
 export interface BundleMetricEntry {
@@ -34,6 +41,48 @@ export interface BundleMetrics {
   mostOrdered: BundleMetricEntry | null;
   bundles: BundleMetricEntry[];
   currencyCode: string;
+}
+
+/** Bucket managed bundle sales and distinct orders into the last 30 UTC days. */
+export function buildDailyBundleMetrics(
+  orders: MetricOrder[],
+  managedBundles: { id: string; title: string }[],
+  now = new Date(),
+): DailyBundleMetric[] {
+  const managed = new Set(managedBundles.map(({ id }) => id));
+  const firstDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 29 * 86_400_000;
+  const buckets = Array.from({ length: 30 }, (_, index) => ({
+    date: new Date(firstDay + index * 86_400_000).toISOString().slice(0, 10),
+    sales: 0n,
+    orders: new Set<string>(),
+  }));
+  const bucketByDate = new Map(buckets.map((bucket, index) => [bucket.date, index]));
+
+  for (const order of orders) {
+    if (!order.createdAt) continue;
+    const index = bucketByDate.get(order.createdAt.slice(0, 10));
+    if (index === undefined) continue;
+    const bucket = buckets[index]!;
+    let hasManagedGroup = false;
+    for (const line of order.lineItems) {
+      const group = line.lineItemGroup;
+      if (!group?.productId || !managed.has(group.productId)) continue;
+      hasManagedGroup = true;
+      const original = moneyToMicros(line.originalTotalSet.shopMoney.amount);
+      const discounts = line.discountAllocations.reduce(
+        (sum, allocation) => sum + moneyToMicros(allocation.allocatedAmountSet.shopMoney.amount),
+        0n,
+      );
+      bucket.sales += original - discounts;
+    }
+    if (hasManagedGroup) bucket.orders.add(order.id);
+  }
+
+  return buckets.map(({ date, sales, orders: dailyOrders }) => ({
+    date,
+    sales: microsToMoney(sales),
+    orders: dailyOrders.size,
+  }));
 }
 
 function moneyToMicros(value: string): bigint {

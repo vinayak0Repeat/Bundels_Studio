@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateBundleMetrics, type MetricLineItem } from "../app/services/dashboard-metrics.shared";
+import { aggregateBundleMetrics, buildDailyBundleMetrics, type MetricLineItem } from "../app/services/dashboard-metrics.shared";
 
 const managed = [
   { id: "gid://shopify/Product/bundle-a", title: "Liquid Pack" },
@@ -83,5 +83,26 @@ describe("aggregateBundleMetrics", () => {
     }], managed, "KWD");
     expect(result.totalSales).toBe(1.233);
     expect(result.currencyCode).toBe("KWD");
+  });
+});
+
+describe("buildDailyBundleMetrics", () => {
+  it("returns 30 daily buckets and counts each managed order once per day", () => {
+    const result = buildDailyBundleMetrics([
+      {
+        id: "order-today",
+        createdAt: "2026-12-16T10:00:00.000Z",
+        lineItems: [
+          line(managed[0]!.id, "group-a", "Liquid Pack", 1, "10.00", ["1.00"]),
+          line(managed[0]!.id, "group-a", "Liquid Pack", 1, "4.00"),
+          line("gid://shopify/Product/first-party", "first-party-group", "Shopify bundle", 1, "99.00"),
+        ],
+      },
+    ], managed, new Date("2026-12-16T16:00:00.000Z"));
+
+    expect(result).toHaveLength(30);
+    expect(result[0]!.date).toBe("2026-11-17");
+    expect(result.at(-1)).toEqual({ date: "2026-12-16", sales: 13, orders: 1 });
+    expect(result.slice(0, -1).every((day) => day.sales === 0 && day.orders === 0)).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import type { AdminGraphQLClientLike } from "./bundle-domain.server";
 import {
   aggregateBundleMetrics,
+  buildDailyBundleMetrics,
   type BundleMetrics,
   type MetricLineItem,
   type MetricOrder,
@@ -19,6 +20,7 @@ const ORDERS_QUERY = `#graphql
         cursor
         node {
           id
+          createdAt
           lineItems(first: $lineItemsFirst) {
             edges {
               cursor
@@ -57,6 +59,7 @@ const ORDER_LINE_ITEMS_QUERY = `#graphql
 `;
 
 export interface DashboardMetricsResult extends BundleMetrics {
+  daily: ReturnType<typeof buildDailyBundleMetrics>;
   fetchedOrders: number;
   partial: boolean;
   notice: string | null;
@@ -68,6 +71,7 @@ interface OrdersPage {
       cursor: string;
       node: {
         id: string;
+        createdAt: string;
         lineItems: {
           edges: { cursor: string; node: MetricLineItem }[];
           pageInfo: { hasNextPage: boolean };
@@ -87,7 +91,7 @@ export async function fetchBundleMetrics(
 ): Promise<DashboardMetricsResult> {
   if (managedBundles.length === 0) {
     const empty = aggregateBundleMetrics([], [], fallbackCurrencyCode);
-    return { ...empty, fetchedOrders: 0, partial: false, notice: null };
+    return { ...empty, daily: buildDailyBundleMetrics([], [], now), fetchedOrders: 0, partial: false, notice: null };
   }
 
   const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -150,7 +154,7 @@ export async function fetchBundleMetrics(
         if (linePage.edges.length === 0) break;
       }
       lineItemsTruncated ||= moreLines;
-      orders.push({ id: edge.node.id, lineItems });
+      orders.push({ id: edge.node.id, createdAt: edge.node.createdAt, lineItems });
       cursor = edge.cursor;
     }
     hasNextPage = body.data.orders.pageInfo.hasNextPage;
@@ -165,6 +169,7 @@ export async function fetchBundleMetrics(
       : null;
   return {
     ...aggregateBundleMetrics(orders, managedBundles, currencyCode),
+    daily: buildDailyBundleMetrics(orders, managedBundles, now),
     fetchedOrders: orders.length,
     partial,
     notice,

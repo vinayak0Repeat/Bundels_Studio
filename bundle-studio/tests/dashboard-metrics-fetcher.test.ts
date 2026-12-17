@@ -44,6 +44,7 @@ describe("fetchBundleMetrics", () => {
                 cursor: "order-1",
                 node: {
                   id: "order-1",
+                  createdAt: "2026-12-16T10:00:00.000Z",
                   lineItems: {
                     edges: [{ cursor: "line-1", node: line("10.00") }],
                     pageInfo: { hasNextPage: true },
@@ -62,6 +63,7 @@ describe("fetchBundleMetrics", () => {
     );
     expect(result.totalSales).toBe(15);
     expect(result.orderCount).toBe(1);
+    expect(result.daily.at(-1)).toMatchObject({ date: "2026-12-16", sales: 15, orders: 1 });
     expect(result.partial).toBe(false);
     const firstCall = admin.graphql.mock.calls[0]!;
     expect(firstCall[1].variables.query).toContain("bundles:true");
