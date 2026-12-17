@@ -64,6 +64,14 @@ interface PickerProduct {
   variants?: { requiresComponents?: boolean }[];
 }
 
+type QuantityOption = NonNullable<BundleDraftComponent["quantityOption"]>;
+
+interface QuantityOptionDraft {
+  componentIndex: number;
+  option: QuantityOption;
+  errors: string[];
+}
+
 function fieldValue(event: Event): string {
   return (event.currentTarget as unknown as { value: string }).value;
 }
@@ -131,6 +139,7 @@ export function BundleEditor({
   const [combineOptions, setCombineOptions] = useState(initialCombineOptions);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [validationShown, setValidationShown] = useState(false);
+  const [quantityOptionDraft, setQuantityOptionDraft] = useState<QuantityOptionDraft | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const currentSnapshot = snapshot(title, components, combineOptions);
   const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
@@ -266,12 +275,27 @@ export function BundleEditor({
 
   function updateQuantityOptionValue(componentIndex: number, valueIndex: number, value: string) {
     const quantity = value === "" ? 0 : Number(value);
+    if (quantityOptionDraft?.componentIndex === componentIndex) {
+      setQuantityOptionDraft((draft) => draft && draft.componentIndex === componentIndex
+        ? {
+            ...draft,
+            errors: [],
+            option: {
+              ...draft.option,
+              values: draft.option.values.map((item, itemIndex) => itemIndex === valueIndex
+                ? { ...item, quantity }
+                : item),
+            },
+          }
+        : draft);
+      return;
+    }
     setComponents((current) =>
       current.map((component, index) => {
         if (index !== componentIndex || !component.quantityOption) return component;
         const values = component.quantityOption.values.map((item, itemIndex) =>
           itemIndex === valueIndex
-            ? { name: String(quantity), quantity }
+            ? { ...item, quantity }
             : item,
         );
         return { ...component, quantityOption: { ...component.quantityOption, values } };
@@ -279,22 +303,75 @@ export function BundleEditor({
     );
   }
 
-  function addQuantityOption(index: number) {
-    setComponents((current) =>
-      current.map((component, componentIndex) => componentIndex === index
+  function updateQuantityOptionName(componentIndex: number, valueIndex: number, name: string) {
+    if (quantityOptionDraft?.componentIndex === componentIndex) {
+      setQuantityOptionDraft((draft) => draft && draft.componentIndex === componentIndex
         ? {
-            ...component,
-            quantityOption: {
-              name: "Quantity",
-              values: [
-                { name: "1", quantity: 1 },
-                { name: "2", quantity: 2 },
-                { name: "3", quantity: 3 },
-              ],
+            ...draft,
+            errors: [],
+            option: {
+              ...draft.option,
+              values: draft.option.values.map((item, itemIndex) => itemIndex === valueIndex
+                ? { ...item, name }
+                : item),
             },
           }
-        : component),
-    );
+        : draft);
+      return;
+    }
+    setComponents((current) => current.map((component, index) => {
+      if (index !== componentIndex || !component.quantityOption) return component;
+      return {
+        ...component,
+        quantityOption: {
+          ...component.quantityOption,
+          values: component.quantityOption.values.map((item, itemIndex) => itemIndex === valueIndex
+            ? { ...item, name }
+            : item),
+        },
+      };
+    }));
+  }
+
+  function startQuantityOption(index: number) {
+    setQuantityOptionDraft({
+      componentIndex: index,
+      option: {
+        name: "Quantity",
+        values: [
+          { name: "1", quantity: 1 },
+          { name: "2", quantity: 2 },
+          { name: "", quantity: 3 },
+        ],
+      },
+      errors: [],
+    });
+  }
+
+  function cancelQuantityOption() {
+    setQuantityOptionDraft(null);
+  }
+
+  function doneQuantityOption() {
+    if (!quantityOptionDraft) return;
+    const { componentIndex, option } = quantityOptionDraft;
+    const values = option.values.length > 2 && !option.values.at(-1)?.name.trim()
+      ? option.values.slice(0, -1)
+      : option.values;
+    const errors: string[] = [];
+    if (values.length < 2) errors.push("Add at least two quantity values.");
+    if (values.some((value) => !value.name.trim())) errors.push("Enter an option value for each row.");
+    if (new Set(values.map((value) => value.name)).size !== values.length) {
+      errors.push("Quantity option values must be unique.");
+    }
+    if (errors.length > 0) {
+      setQuantityOptionDraft({ ...quantityOptionDraft, errors });
+      return;
+    }
+    setComponents((current) => current.map((component, index) => index === componentIndex
+      ? { ...component, quantityOption: { ...option, values } }
+      : component));
+    setQuantityOptionDraft(null);
   }
 
   function removeQuantityOption(index: number) {
@@ -309,6 +386,20 @@ export function BundleEditor({
   }
 
   function addQuantityOptionValue(index: number) {
+    if (quantityOptionDraft?.componentIndex === index) {
+      setQuantityOptionDraft((draft) => {
+        if (!draft || draft.componentIndex !== index || draft.option.values.length >= 10) return draft;
+        const quantities = draft.option.values.map((value) => value.quantity);
+        const nextQuantity = Math.min(LIMITS.maxQuantity, Math.max(1, Math.max(0, ...quantities) + 1));
+        const values = [...draft.option.values];
+        if (values.at(-1) && !values.at(-1)!.name.trim()) {
+          values[values.length - 1] = { ...values.at(-1)!, name: String(values.at(-1)!.quantity) };
+        }
+        values.push({ name: "", quantity: nextQuantity });
+        return { ...draft, errors: [], option: { ...draft.option, values } };
+      });
+      return;
+    }
     setComponents((current) =>
       current.map((component, componentIndex) => {
         if (componentIndex !== index || !component.quantityOption) return component;
@@ -332,6 +423,12 @@ export function BundleEditor({
   }
 
   function removeQuantityOptionValue(index: number, valueIndex: number) {
+    if (quantityOptionDraft?.componentIndex === index) {
+      setQuantityOptionDraft((draft) => draft && draft.componentIndex === index
+        ? { ...draft, errors: [], option: { ...draft.option, values: draft.option.values.filter((_, itemIndex) => itemIndex !== valueIndex) } }
+        : draft);
+      return;
+    }
     setComponents((current) =>
       current.map((component, componentIndex) => {
         if (componentIndex !== index || !component.quantityOption) return component;
@@ -579,6 +676,11 @@ export function BundleEditor({
               <div className={styles.componentList}>
                 {components.map((component, index) => {
                   const menuId = `component-menu-${index}`;
+                  const isDraftOption = quantityOptionDraft?.componentIndex === index;
+                  const quantityOption = isDraftOption
+                    ? quantityOptionDraft.option
+                    : component.quantityOption;
+                  const quantityOptionErrors = isDraftOption ? quantityOptionDraft.errors : [];
                   return (
                     <div className={styles.componentRow} key={`${component.id}-${index}`}>
                       <div className={styles.componentRowPanel}>
@@ -605,42 +707,7 @@ export function BundleEditor({
                             </div>
                           </div>
                           <div className={styles.componentFields}>
-                            {component.quantityOption ? (
-                              <div className={styles.quantityOptionEditor}>
-                                {component.quantityOption.values.map((value, valueIndex) => (
-                                  <span className={styles.quantityValueRow} key={`${value.name}-${valueIndex}`}>
-                                    <s-number-field
-                                      label={`Quantity for ${component.title}`}
-                                      labelAccessibilityVisibility="exclusive"
-                                      min={1}
-                                      max={LIMITS.maxQuantity}
-                                      step={1}
-                                      value={String(value.quantity)}
-                                      disabled={isSaving}
-                                      onInput={(event) =>
-                                        updateQuantityOptionValue(index, valueIndex, fieldValue(event))
-                                      }
-                                    />
-                                    <s-button
-                                      variant="tertiary"
-                                      tone="critical"
-                                      accessibilityLabel={`Remove quantity ${value.quantity}`}
-                                      disabled={isSaving}
-                                      onClick={() => removeQuantityOptionValue(index, valueIndex)}
-                                    >
-                                      ×
-                                    </s-button>
-                                  </span>
-                                ))}
-                                <s-button
-                                  variant="tertiary"
-                                  disabled={isSaving || component.quantityOption.values.length >= 10}
-                                  onClick={() => addQuantityOptionValue(index)}
-                                >
-                                  Add quantity
-                                </s-button>
-                              </div>
-                            ) : (
+                            {!quantityOption && (
                               <s-number-field
                                 label="Quantity"
                                 min={1}
@@ -666,7 +733,7 @@ export function BundleEditor({
                                 command="--hide"
                                 onClick={() => component.quantityOption
                                   ? removeQuantityOption(index)
-                                  : addQuantityOption(index)}
+                                  : startQuantityOption(index)}
                               >
                                 {component.quantityOption
                                   ? "Remove quantity option"
@@ -692,6 +759,63 @@ export function BundleEditor({
                             </div>
                           </div>
                         </div>
+                        {quantityOption && (
+                          <div className={styles.quantityOptionEditor}>
+                            <div className={styles.quantityOptionHeader}>
+                              <strong>{quantityOption.name}</strong>
+                              {isDraftOption && <div className={styles.quantityOptionActions}>
+                                <s-button variant="secondary" disabled={isSaving} onClick={cancelQuantityOption}>Cancel</s-button>
+                                <s-button variant="primary" disabled={isSaving} onClick={doneQuantityOption}>Done</s-button>
+                              </div>}
+                            </div>
+                            <div className={styles.quantityOptionColumns} aria-hidden="true">
+                              <strong>Option value</strong><strong>Quantity</strong><span />
+                            </div>
+                            {quantityOption.values.map((value, valueIndex) => (
+                              <div className={styles.quantityValueRow} key={`${value.name}-${valueIndex}`}>
+                                <s-text-field
+                                  label={`Option value for ${component.title}`}
+                                  labelAccessibilityVisibility="exclusive"
+                                  value={value.name}
+                                  disabled={isSaving}
+                                  onInput={(event) => updateQuantityOptionName(index, valueIndex, fieldValue(event))}
+                                />
+                                <div className={styles.quantityValueInput}>
+                                  <span aria-hidden="true">×</span>
+                                  <s-number-field
+                                    label={`Quantity for ${component.title}`}
+                                    labelAccessibilityVisibility="exclusive"
+                                    min={1}
+                                    max={LIMITS.maxQuantity}
+                                    step={1}
+                                    value={String(value.quantity)}
+                                    disabled={isSaving}
+                                    onInput={(event) => updateQuantityOptionValue(index, valueIndex, fieldValue(event))}
+                                  />
+                                </div>
+                                <s-button
+                                  variant="tertiary"
+                                  tone="critical"
+                                  accessibilityLabel={`Remove quantity ${value.name || value.quantity}`}
+                                  disabled={isSaving}
+                                  onClick={() => removeQuantityOptionValue(index, valueIndex)}
+                                >
+                                  ×
+                                </s-button>
+                              </div>
+                            ))}
+                            {quantityOptionErrors.length > 0 && <ul className={styles.quantityOptionErrors} role="alert">
+                              {quantityOptionErrors.map((error) => <li key={error}>{error}</li>)}
+                            </ul>}
+                            <s-button
+                              variant="secondary"
+                              disabled={isSaving || quantityOption.values.length >= 10}
+                              onClick={() => addQuantityOptionValue(index)}
+                            >
+                              Add quantity
+                            </s-button>
+                          </div>
+                        )}
                         {realOptions(component).length > 0 && (
                           <div className={styles.valueSelection}>
                             {realOptions(component).map((option) => (

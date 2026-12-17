@@ -50,6 +50,11 @@
   flex: 1;
 }
 
+.componentIdentity > div {
+  flex: 1;
+  min-width: 0;
+}
+
 .componentIdentity img,
 .imagePlaceholder {
   width: 3.5rem;
@@ -67,7 +72,14 @@
   font-size: 1.25rem;
 }
 
-.componentIdentity strong,
+.componentIdentity strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
 .componentIdentity small {
   display: block;
   overflow-wrap: anywhere;
@@ -147,14 +159,68 @@
 }
 
 .quantityOptionEditor {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid #e1e3e5;
+  border-radius: 0.5rem;
+}
+
+.quantityOptionHeader {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.quantityOptionActions {
+  display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.quantityOptionEditor s-number-field {
-  width: 5.5rem;
+.quantityOptionColumns,
+.quantityValueRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2rem;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.quantityOptionColumns {
+  color: #61666a;
+  font-size: 0.75rem;
+}
+
+.quantityValueRow > s-text-field,
+.quantityValueInput,
+.quantityValueInput s-number-field {
+  width: 100%;
+  min-width: 0;
+}
+
+.quantityValueInput {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.quantityValueInput > span {
+  flex: 0 0 auto;
+  color: #61666a;
+}
+
+.quantityValueRow > s-button {
+  width: 2rem;
+  align-self: end;
+}
+
+.quantityOptionErrors {
+  margin: 0;
+  color: #b42318;
+  font-size: 0.8rem;
 }
 
 .stockList {
