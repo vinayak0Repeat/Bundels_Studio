@@ -18,6 +18,7 @@ import {
   BUNDLE_PRODUCT_FILTER_QUERY,
   isBundlePickerProduct,
 } from "./bundle-picker.shared";
+import { buildBundleOptionsSummary } from "../utils/bundle-options-summary";
 import styles from "./bundle-editor.module.css";
 
 export interface BundleEditorActionData {
@@ -165,6 +166,10 @@ export function BundleEditor({
   const preview: BundleDraftPreview = useMemo(
     () => previewBundleDraft(title, components, combineOptions),
     [title, components, combineOptions],
+  );
+  const optionsSummary = useMemo(
+    () => buildBundleOptionsSummary(components, combineOptions),
+    [components, combineOptions],
   );
   const showComponentIssues =
     mode === "create"
@@ -911,6 +916,21 @@ export function BundleEditor({
               <li>{preview.counts.options}/{LIMITS.maxOptions} options</li>
               <li>{preview.counts.variants}/{LIMITS.maxVariants} variants</li>
             </ul>
+            {optionsSummary.length > 0 && <div className={styles.optionsSummary}>
+              <hr className={styles.cardDivider} />
+              <h3>Options</h3>
+              <p>Buyers will be able to choose from these options.</p>
+              <dl>
+                {optionsSummary.map((option) => (
+                  <div className={styles.optionsSummaryRow} key={option.name}>
+                    <dt>{option.name}</dt>
+                    <dd>{option.values.map((value, index) => (
+                      <span className={styles.optionChip} key={`${value}-${index}`}>{value}</span>
+                    ))}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>}
             {validationIssues.length > 0 && (
               <div className={styles.validation} role="alert">
                 <strong>Fix these issues to continue</strong>
