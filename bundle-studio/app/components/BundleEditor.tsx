@@ -19,6 +19,10 @@ import {
   isBundlePickerProduct,
 } from "./bundle-picker.shared";
 import { buildBundleOptionsSummary } from "../utils/bundle-options-summary";
+import {
+  bundleTitleIssue,
+  visibleBundleValidationIssues,
+} from "../utils/bundle-editor-validation";
 import styles from "./bundle-editor.module.css";
 
 export interface BundleEditorActionData {
@@ -139,9 +143,11 @@ export function BundleEditor({
   const [components, setComponents] = useState(initialComponents);
   const [combineOptions, setCombineOptions] = useState(initialCombineOptions);
   const [pickerError, setPickerError] = useState<string | null>(null);
-  const [validationShown, setValidationShown] = useState(false);
+  /** Presses of "Save and continue" / "Save changes"; validation is visible after the first. */
+  const [submitAttempt, setSubmitAttempt] = useState(0);
   const [quantityOptionDraft, setQuantityOptionDraft] = useState<QuantityOptionDraft | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const validationBoxRef = useRef<HTMLDivElement | null>(null);
   const currentSnapshot = snapshot(title, components, combineOptions);
   const [savedSnapshot, setSavedSnapshot] = useState(currentSnapshot);
   /** Baseline of (components + combine toggle) as last saved on the server. */
@@ -171,17 +177,9 @@ export function BundleEditor({
     () => buildBundleOptionsSummary(components, combineOptions),
     [components, combineOptions],
   );
-  const showComponentIssues =
-    mode === "create"
-      ? components.length > 0 || validationShown
-      : componentsChanged;
-  const validationIssues = validationShown || showComponentIssues
-    ? preview.issues.filter(
-        (issue) => issue.field === "title"
-          ? validationShown
-          : showComponentIssues,
-      )
-    : [];
+  // Form-level validation shows only after the first save attempt, then
+  // updates live as the merchant fixes the draft.
+  const validationIssues = visibleBundleValidationIssues(submitAttempt, preview.issues);
   const actionData = fetcher.data;
   const serverErrors = actionData && !actionData.ok ? actionData : null;
 
@@ -219,6 +217,14 @@ export function BundleEditor({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [publishFetcher.state, publishFetcher.data]);
+
+  // After a failed attempt, move focus to the validation message (focus
+  // also scrolls it into view). Only fires per attempt, not per issue
+  // change, so live updates never steal focus while the merchant types.
+  useEffect(() => {
+    if (submitAttempt === 0) return;
+    validationBoxRef.current?.focus();
+  }, [submitAttempt]);
 
   async function openProductPicker() {
     setPickerError(null);
@@ -503,7 +509,7 @@ export function BundleEditor({
   }
 
   function submit() {
-    setValidationShown(true);
+    setSubmitAttempt((attempt) => attempt + 1);
     setLocalError(null);
     if (!title.trim()) return;
     if (
@@ -539,10 +545,7 @@ export function BundleEditor({
     publishFetcher.submit({ intent: "unpublish" }, { method: "post" });
   }
 
-  const titleIssue = validationIssues.find((issue) => issue.field === "title") ??
-    (!title.trim() && validationShown
-      ? { field: "title", message: "Title is required." }
-      : undefined);
+  const titleIssue = bundleTitleIssue(submitAttempt, title, validationIssues);
   const combineDisabled =
     preview.combinableGroups.length === 0 && !combineOptions;
 
@@ -948,7 +951,12 @@ export function BundleEditor({
               </dl>
             </div>}
             {validationIssues.length > 0 && (
-              <div className={styles.validation} role="alert">
+              <div
+                className={styles.validation}
+                role="alert"
+                tabIndex={-1}
+                ref={validationBoxRef}
+              >
                 <strong>Fix these issues to continue</strong>
                 <ul>
                   {validationIssues.map((issue, index) => (
