@@ -210,6 +210,7 @@ export function BundleEditor({
         type: "product",
         action: "add",
         multiple: LIMITS.maxComponents,
+        filter: { variants: false },
         selectionIds: [...new Set(components.map(({ id }) => id))].map((id) => ({ id })),
       });
       if (!picked) return;
