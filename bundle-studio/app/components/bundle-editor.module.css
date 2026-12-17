@@ -13,6 +13,17 @@
   min-width: 0;
 }
 
+.productsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.productsHeader .cardTitle {
+  margin: 0;
+}
+
 .componentList {
   margin-top: 1rem;
   border-top: 1px solid #e1e3e5;
@@ -69,6 +80,21 @@
 
 .componentFields {
   justify-content: flex-end;
+  align-items: flex-end;
+}
+
+.componentAction {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+  place-items: center;
+}
+
+.componentAction s-button {
+  display: block;
+  width: 2rem;
+  height: 2rem;
 }
 
 .componentFields s-number-field {

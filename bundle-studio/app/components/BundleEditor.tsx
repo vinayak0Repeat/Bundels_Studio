@@ -541,8 +541,7 @@ export function BundleEditor({
               />
             </div>
           </s-section>
-          <s-section heading={mode === "edit" ? "Products" : undefined}>
-            {mode === "edit" && <p>Add the products customers will receive in this bundle.</p>}
+          <s-section heading={mode === "edit" && components.length === 0 ? "Products" : undefined}>
             {mode === "create" && components.length === 0 ? (
               <div className={styles.emptyProducts}>
                 <svg className={styles.emptyProductsArt} viewBox="0 0 152 112" aria-hidden="true">
@@ -563,7 +562,18 @@ export function BundleEditor({
                 <s-button variant="primary" onClick={openProductPicker} disabled={isSaving}>Select products</s-button>
               </div>
             ) : (
-              <s-button onClick={openProductPicker} disabled={isSaving}>Add products</s-button>
+              <>
+                {mode === "edit" && components.length === 0 && <p>Add the products customers will receive in this bundle.</p>}
+                {components.length > 0 ? (
+                  <div className={styles.productsHeader}>
+                    <h2 className={styles.cardTitle}>Products</h2>
+                    <s-button onClick={openProductPicker} disabled={isSaving}>Add products</s-button>
+                  </div>
+                ) : (
+                  <s-button onClick={openProductPicker} disabled={isSaving}>Add products</s-button>
+                )}
+                {mode === "edit" && components.length > 0 && <p>Add the products customers will receive in this bundle.</p>}
+              </>
             )}
             {pickerError && <s-banner tone="critical">{pickerError}</s-banner>}
             {components.length === 0 && mode === "edit" ? (
@@ -644,16 +654,16 @@ export function BundleEditor({
                                 onInput={(event) => updateQuantity(index, fieldValue(event))}
                               />
                             )}
-                            <s-button
-                              variant="tertiary"
-                              accessibilityLabel={`More actions for ${component.title}`}
-                              commandFor={menuId}
-                              command="--show"
-                              disabled={isSaving}
-                            >
-                              ⋯
-                            </s-button>
-                            <s-menu id={menuId} accessibilityLabel={`Actions for ${component.title}`}>
+                            <div className={styles.componentAction}>
+                              <s-button
+                                variant="tertiary"
+                                icon="menu-horizontal"
+                                accessibilityLabel={`More actions for ${component.title}`}
+                                commandFor={menuId}
+                                command="--show"
+                                disabled={isSaving}
+                              />
+                              <s-menu id={menuId} accessibilityLabel={`Actions for ${component.title}`}>
                               <s-button
                                 commandFor={menuId}
                                 command="--hide"
@@ -681,7 +691,8 @@ export function BundleEditor({
                               >
                                 Remove product
                               </s-button>
-                            </s-menu>
+                              </s-menu>
+                            </div>
                           </div>
                         </div>
                         {realOptions(component).length > 0 && (
