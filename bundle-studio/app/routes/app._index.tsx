@@ -8,6 +8,9 @@ import { fetchBundleMetrics } from "../services/dashboard-metrics.server";
 import type { DashboardMetricsResult } from "../services/dashboard-metrics.server";
 import styles from "../components/bundle-list.module.css";
 import { formatShopCurrency, formatShopPriceRange } from "../services/dashboard-format.shared";
+import { buildBundleTotalSalesReportUrl } from "../utils/bundle-total-sales-report";
+
+const bundleTotalSalesTooltipId = "bundle-total-sales-tooltip";
 
 interface BundlesFeatureResponse {
   data?: {
@@ -165,13 +168,18 @@ export default function BundlesHome() {
               <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M6 2.8v3M14 2.8v3M3 8h14" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
               <span>30 days</span>
             </div>
-            <div className={styles.metricTile}>
+            <s-clickable
+              href={buildBundleTotalSalesReportUrl()}
+              target="_top"
+              accessibilityLabel="Bundle total sales, view report"
+              interestFor={bundleTotalSalesTooltipId}
+            >
               <strong className={styles.metricLabel}>Bundle total sales</strong>
               <div className={styles.metricValueLine}>
                 <span className={styles.metricValue}>{formatShopCurrency(data.metrics.totalSales, data.metrics.currencyCode)}</span>
                 <Sparkline values={data.metrics.daily.map((day) => day.sales)} label="Daily bundle sales over the last 30 days" />
               </div>
-            </div>
+            </s-clickable>
             <div className={styles.metricTile}>
               <strong className={styles.metricLabel}>Bundle orders</strong>
               <div className={styles.metricValueLine}>
@@ -196,6 +204,11 @@ export default function BundlesHome() {
               ) : <s-text color="subdued">No data</s-text>}
             </div>
           </section>
+          <s-tooltip id={bundleTotalSalesTooltipId}>
+            <s-paragraph fontWeight="bold">Bundle total sales</s-paragraph>
+            <s-paragraph>Total amount customers spent on bundles, factoring in all costs</s-paragraph>
+            <s-paragraph fontSize="small"><code>Total sales = net sales + additional fees + duties + shipping charges + taxes</code></s-paragraph>
+          </s-tooltip>
           </s-box>
           <p className={styles.metricsNote}><s-text color="subdued">Figures cover the last 30 days and are gross of refunds.</s-text></p>
         </>
