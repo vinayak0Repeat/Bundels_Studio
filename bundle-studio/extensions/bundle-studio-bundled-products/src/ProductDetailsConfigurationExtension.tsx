@@ -1,6 +1,7 @@
 import "@shopify/ui-extensions/preact";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
+import { ComponentList } from "./ComponentList";
 import {
   bundleProductConfigurationQuery,
   summarizeBundleComponents,
@@ -49,19 +50,10 @@ function BundledProductsCard() {
       {error ? <s-text>{error}</s-text> : !product ? <s-spinner /> : product.bundleComponents.nodes.length === 0 ? (
         <s-text>This bundle has no component products.</s-text>
       ) : (
-        <s-stack direction="block" gap="base">
-          {summarizeBundleComponents(product.bundleComponents.nodes).map((component) => (
-            <s-stack key={component.key} direction="inline" gap="base" alignItems="center">
-              {component.imageUrl ? <s-image src={component.imageUrl} alt="" /> : null}
-              <s-stack direction="block" gap="small">
-                <s-text type="strong">{component.title}</s-text>
-                <s-text>{component.quantityText}</s-text>
-                {component.optionTexts.map((option) => <s-text key={option}>{option}</s-text>)}
-                {component.variantText ? <s-text>{component.variantText}</s-text> : null}
-              </s-stack>
-            </s-stack>
-          ))}
-        </s-stack>
+        <ComponentList components={summarizeBundleComponents(product.bundleComponents.nodes).map((component) => ({
+          ...component,
+          detailText: [component.variantText, component.quantityText].filter(Boolean).join(" · "),
+        }))} />
       )}
     </s-admin-block>
   );

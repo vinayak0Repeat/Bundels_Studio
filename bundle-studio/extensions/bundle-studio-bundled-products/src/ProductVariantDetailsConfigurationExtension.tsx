@@ -1,6 +1,7 @@
 import "@shopify/ui-extensions/preact";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
+import { ComponentList } from "./ComponentList";
 import { resolveVariantComponents, type VariantComponentData } from "./bundle-summary";
 
 interface VariantResult {
@@ -62,19 +63,13 @@ function BundledProductsCard() {
       {error ? <s-text>{error}</s-text> : !variant ? <s-spinner /> : variant.productVariantComponents.nodes.length === 0 ? (
         <s-text>This variant is not part of a bundle.</s-text>
       ) : (
-        <s-stack direction="block" gap="base">
-          {resolveVariantComponents(variant.productVariantComponents.nodes).map((component) => (
-            <s-stack key={component.key} direction="inline" gap="base" alignItems="center">
-              {component.imageUrl ? <s-image src={component.imageUrl} alt="" /> : null}
-              <s-stack direction="block" gap="small">
-                <s-text type="strong">{component.title}</s-text>
-                <s-text>{component.variantTitle}</s-text>
-                {component.optionText ? <s-text>{component.optionText}</s-text> : null}
-                <s-text>Quantity: {component.quantity}</s-text>
-              </s-stack>
-            </s-stack>
-          ))}
-        </s-stack>
+        <ComponentList components={resolveVariantComponents(variant.productVariantComponents.nodes).map((component) => ({
+          key: component.key,
+          title: component.title,
+          imageUrl: component.imageUrl,
+          detailText: [component.variantTitle, `Quantity: ${component.quantity}`].join(" · "),
+          optionTexts: component.optionText ? [component.optionText] : [],
+        }))} />
       )}
     </s-admin-block>
   );
