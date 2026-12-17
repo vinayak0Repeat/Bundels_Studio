@@ -4,8 +4,11 @@ import {
   BUNDLE_REPORT_PERIOD_CLAUSE,
   BUNDLE_TOTAL_SALES_REPORT_PATH,
   BUNDLE_TOTAL_SALES_REPORT_QUERY,
+  BUNDLE_TOTAL_SALES_BY_BUNDLE_REPORT_PATH,
   buildBundleReportQuery,
   buildBundleReportUrl,
+  buildBundleTotalSalesByBundleReportQuery,
+  buildBundleTotalSalesByBundleReportUrl,
   buildBundleTotalSalesReportUrl,
 } from "../app/utils/bundle-total-sales-report";
 
@@ -41,5 +44,22 @@ describe("bundle total sales report link", () => {
     expect(parsed.search).toContain("SHOW+orders");
     expect(parsed.search).toContain("%3D+true");
     expect(parsed.search).toContain("SINCE+startOfDay%28-30d%29+UNTIL+today");
+  });
+
+  it("builds the total sales by bundle report with a validated ShopifyQL query", () => {
+    const url = buildBundleTotalSalesByBundleReportUrl();
+    const parsed = new URL(url);
+
+    expect(parsed.protocol).toBe("shopify:");
+    expect(parsed.hostname).toBe("admin");
+    expect(parsed.pathname).toBe(`/${BUNDLE_TOTAL_SALES_BY_BUNDLE_REPORT_PATH}`);
+    expect(parsed.searchParams.get("ql")).toBe(
+      `FROM sales\n  SHOW total_sales\n  WHERE line_type = 'product'\n    AND line_item_is_bundle = true\n  GROUP BY bundle_title\n  ${BUNDLE_REPORT_PERIOD_CLAUSE}\n  ORDER BY total_sales DESC`,
+    );
+    expect(parsed.search).toContain("SHOW+total_sales");
+    expect(parsed.search).toContain("line_type+%3D+%27product%27");
+    expect(parsed.search).toContain("GROUP+BY+bundle_title");
+    expect(parsed.search).toContain("ORDER+BY+total_sales+DESC");
+    expect(buildBundleTotalSalesByBundleReportQuery()).toBe(parsed.searchParams.get("ql"));
   });
 });

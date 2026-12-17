@@ -10,7 +10,11 @@ import styles from "../components/bundle-list.module.css";
 import { formatShopCurrency, formatShopPriceRange } from "../services/dashboard-format.shared";
 import { useState } from "react";
 import type { Dispatch, FocusEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, SetStateAction } from "react";
-import { buildBundleReportUrl } from "../utils/bundle-total-sales-report";
+import {
+  buildBundleReportUrl,
+  buildBundleTotalSalesByBundleReportUrl,
+  BUNDLE_TOTAL_SALES_BY_BUNDLE_REPORT_PATH,
+} from "../utils/bundle-total-sales-report";
 
 const metricTooltipConfig = {
   totalSales: {
@@ -28,13 +32,16 @@ const metricTooltipConfig = {
   },
   topSales: {
     label: "Top total sales",
-    title: "Top total sales",
-    description: "The bundle with the highest total sales in the selected period",
+    title: "Highest revenue bundle",
+    description: "Bundle with the highest revenue across all sales channels",
+    formula: "Total sales = net sales + additional fees + duties + shipping charges + taxes",
+    reportPath: BUNDLE_TOTAL_SALES_BY_BUNDLE_REPORT_PATH,
   },
   mostOrdered: {
     label: "Most ordered",
-    title: "Most ordered",
-    description: "The bundle ordered the most times in the selected period",
+    title: "Most ordered bundle",
+    description: "Bundle with the most orders across all sales channels",
+    reportPath: BUNDLE_TOTAL_SALES_BY_BUNDLE_REPORT_PATH,
   },
 } as const;
 
@@ -278,33 +285,51 @@ export default function BundlesHome() {
             <div
               className={`${styles.metricTile} ${activeMetricTooltip === "topSales" ? styles.metricTileActive : ""}`}
               {...metricTooltipEvents("topSales", setActiveMetricTooltip)}
-              tabIndex={data.metrics.topSales ? undefined : 0}
-              aria-describedby={metricTooltipId("topSales")}
             >
-              <s-box background={activeMetricTooltip === "topSales" ? "subdued" : "transparent"} borderRadius="base" padding="none">
-                <strong className={styles.metricLabel}>{metricTooltipConfig.topSales.label}</strong>
-                {data.metrics.topSales ? (
-                  <Link className={styles.rankingValue} aria-describedby={metricTooltipId("topSales")} title={`${formatShopCurrency(data.metrics.topSales.sales, data.metrics.currencyCode)} ${data.metrics.topSales.title}`} to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.topSales.productId))}`}>
-                    {formatShopCurrency(data.metrics.topSales.sales, data.metrics.currencyCode)} <span>{data.metrics.topSales.title}</span>
-                  </Link>
-                ) : <s-text color="subdued">No data</s-text>}
-              </s-box>
+              <div className={styles.metricTileLink}>
+                <s-clickable
+                  href={buildBundleTotalSalesByBundleReportUrl(metricTooltipConfig.topSales.reportPath)}
+                  target="_top"
+                  accessibilityLabel={`${metricTooltipConfig.topSales.label}, view report`}
+                  background={activeMetricTooltip === "topSales" ? "subdued" : "transparent"}
+                  border="none"
+                  borderRadius="base"
+                  padding="none"
+                  aria-describedby={metricTooltipId("topSales")}
+                >
+                  <strong className={styles.metricLabel}>{metricTooltipConfig.topSales.label}</strong>
+                  {data.metrics.topSales ? (
+                    <span className={styles.rankingValue} title={`${formatShopCurrency(data.metrics.topSales.sales, data.metrics.currencyCode)} ${data.metrics.topSales.title}`}>
+                      {formatShopCurrency(data.metrics.topSales.sales, data.metrics.currencyCode)} <span>{data.metrics.topSales.title}</span>
+                    </span>
+                  ) : <s-text color="subdued">No data</s-text>}
+                </s-clickable>
+              </div>
               <MetricTooltip metricKey="topSales" visible={activeMetricTooltip === "topSales"} />
             </div>
             <div
               className={`${styles.metricTile} ${activeMetricTooltip === "mostOrdered" ? styles.metricTileActive : ""}`}
               {...metricTooltipEvents("mostOrdered", setActiveMetricTooltip)}
-              tabIndex={data.metrics.mostOrdered ? undefined : 0}
-              aria-describedby={metricTooltipId("mostOrdered")}
             >
-              <s-box background={activeMetricTooltip === "mostOrdered" ? "subdued" : "transparent"} borderRadius="base" padding="none">
-                <strong className={styles.metricLabel}>{metricTooltipConfig.mostOrdered.label}</strong>
-                {data.metrics.mostOrdered ? (
-                  <Link className={styles.rankingValue} aria-describedby={metricTooltipId("mostOrdered")} title={`${data.metrics.mostOrdered.units} ${data.metrics.mostOrdered.title}`} to={`/app/bundles/${encodeURIComponent(productRouteId(data.metrics.mostOrdered.productId))}`}>
-                    {data.metrics.mostOrdered.units} <span>{data.metrics.mostOrdered.title}</span>
-                  </Link>
-                ) : <s-text color="subdued">No data</s-text>}
-              </s-box>
+              <div className={styles.metricTileLink}>
+                <s-clickable
+                  href={buildBundleTotalSalesByBundleReportUrl(metricTooltipConfig.mostOrdered.reportPath)}
+                  target="_top"
+                  accessibilityLabel={`${metricTooltipConfig.mostOrdered.label}, view report`}
+                  background={activeMetricTooltip === "mostOrdered" ? "subdued" : "transparent"}
+                  border="none"
+                  borderRadius="base"
+                  padding="none"
+                  aria-describedby={metricTooltipId("mostOrdered")}
+                >
+                  <strong className={styles.metricLabel}>{metricTooltipConfig.mostOrdered.label}</strong>
+                  {data.metrics.mostOrdered ? (
+                    <span className={styles.rankingValue} title={`${data.metrics.mostOrdered.units} ${data.metrics.mostOrdered.title}`}>
+                      {data.metrics.mostOrdered.units} <span>{data.metrics.mostOrdered.title}</span>
+                    </span>
+                  ) : <s-text color="subdued">No data</s-text>}
+                </s-clickable>
+              </div>
               <MetricTooltip metricKey="mostOrdered" visible={activeMetricTooltip === "mostOrdered"} />
             </div>
           </section>

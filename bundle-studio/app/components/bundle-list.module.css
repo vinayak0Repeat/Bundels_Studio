@@ -40,6 +40,10 @@
 .periodCell { display: flex; align-items: center; gap: 0.4rem; border-right: 1px solid var(--p-color-border, currentColor); font-size: 0.75rem; white-space: nowrap; }
 .periodCell svg { width: 1rem; height: 1rem; flex: none; }
 .metricTile { min-width: 0; }
+.metricTileLink { min-width: 0; }
+.metricTileLink > s-clickable { display: grid; align-content: center; gap: 0.35rem; inline-size: 100%; min-width: 0; box-sizing: border-box; padding: 0.65rem 0.8rem; border-radius: 0.5rem; color: inherit; text-decoration: none; transition: background-color 120ms ease; }
+.metricTileLink > s-clickable:hover { cursor: pointer; }
+.metricTileLink > s-clickable:focus-visible { outline: 2px solid var(--p-color-border-focus, currentColor); outline-offset: -2px; }
 .metricLinkContainer { position: relative; z-index: 1; min-width: 0; }
 .metricLinkContainer > s-clickable { display: grid; align-content: center; gap: 0.35rem; inline-size: 100%; min-width: 0; padding: 0.65rem 0.8rem; border-radius: 0.5rem; color: inherit; text-decoration: none; transition: background-color 120ms ease; }
 .metricLinkContainer > s-clickable:hover { cursor: pointer; }
