@@ -56,6 +56,13 @@ export function quantityOptionText(option: QuantityOptionData): string {
   return `Quantity option: ${option.values.map(({ name }) => name).join(", ")}`;
 }
 
+export function isImplicitDefaultTitleOption(
+  optionName: string,
+  selectedValues: string[],
+): boolean {
+  return optionName === "Title" && selectedValues.length === 1 && selectedValues[0] === "Default Title";
+}
+
 export function summarizeBundleComponents(
   components: BundleComponentData[],
 ): ComponentSummary[] {
@@ -67,6 +74,7 @@ export function summarizeBundleComponents(
         .map(({ value }) => value);
       if (selectedValues.length === 0) continue;
       const optionName = selection.parentOption?.name ?? selection.componentOption.name;
+      if (isImplicitDefaultTitleOption(optionName, selectedValues)) continue;
       const existing = selectedByParentOption.get(optionName) ?? [];
       selectedByParentOption.set(optionName, [...existing, ...selectedValues]);
     }
@@ -122,7 +130,9 @@ export function resolveVariantComponents(
   components: VariantComponentData[],
 ): VariantComponentSummary[] {
   return components.map((component, index) => {
-    const selectedOptions = component.productVariant.selectedOptions;
+    const selectedOptions = component.productVariant.selectedOptions.filter(
+      ({ name, value }) => !isImplicitDefaultTitleOption(name, [value]),
+    );
     return {
       key: `${component.productVariant.id}:${index}`,
       title: component.productVariant.product.title,

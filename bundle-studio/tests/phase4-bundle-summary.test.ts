@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Kind, parse } from "graphql";
 import {
   bundleProductConfigurationQuery,
+  isImplicitDefaultTitleOption,
   normalizeProductId,
   quantityOptionText,
   resolveVariantComponents,
@@ -9,6 +10,64 @@ import {
 } from "../extensions/bundle-studio-bundled-products/src/bundle-summary";
 
 describe("Phase 4 bundled product summaries", () => {
+  it("hides the implicit Title: Default Title option", () => {
+    expect(isImplicitDefaultTitleOption("Title", ["Default Title"])).toBe(true);
+  });
+
+  it("keeps real options", () => {
+    expect(isImplicitDefaultTitleOption("Color", ["Ice"])).toBe(false);
+  });
+
+  it("keeps real options alongside the implicit Title option", () => {
+    const [component] = summarizeBundleComponents([{
+      quantity: 1,
+      quantityOption: null,
+      componentProduct: { id: "product-2", title: "Snowboard" },
+      componentVariantsCount: { count: 1 },
+      optionSelections: [
+        {
+          componentOption: { name: "Title" },
+          parentOption: null,
+          values: [{ value: "Default Title", selectionStatus: "SELECTED" }],
+        },
+        {
+          componentOption: { name: "Color" },
+          parentOption: null,
+          values: [{ value: "Ice", selectionStatus: "SELECTED" }],
+        },
+      ],
+    }]);
+    expect(component.optionTexts).toEqual(["Color: Ice"]);
+  });
+
+  it("keeps a real option named Title when its value is not Default Title", () => {
+    const [component] = summarizeBundleComponents([{
+      quantity: 1,
+      quantityOption: null,
+      componentProduct: { id: "product-3", title: "Snowboard" },
+      componentVariantsCount: { count: 2 },
+      optionSelections: [{
+        componentOption: { name: "Title" },
+        parentOption: null,
+        values: [{ value: "Limited Edition", selectionStatus: "SELECTED" }],
+      }],
+    }]);
+    expect(component.optionTexts).toEqual(["Title: Limited Edition"]);
+  });
+
+  it("hides the implicit Title option in resolved variant summaries", () => {
+    const [component] = resolveVariantComponents([{
+      quantity: 1,
+      productVariant: {
+        id: "gid://shopify/ProductVariant/43",
+        title: "Default Title",
+        selectedOptions: [{ name: "Title", value: "Default Title" }],
+        product: { title: "Snowboard" },
+      },
+    }]);
+    expect(component.optionText).toBeNull();
+  });
+
   it("shows a fixed quantity and the selected component option values", () => {
     const [component] = summarizeBundleComponents([{
       quantity: 2,
