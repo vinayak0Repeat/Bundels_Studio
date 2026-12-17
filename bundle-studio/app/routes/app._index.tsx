@@ -9,6 +9,7 @@ import type { DashboardMetricsResult } from "../services/dashboard-metrics.serve
 import styles from "../components/bundle-list.module.css";
 import { formatShopCurrency, formatShopPriceRange } from "../services/dashboard-format.shared";
 import { buildBundleTotalSalesReportUrl } from "../utils/bundle-total-sales-report";
+import { useState } from "react";
 
 const bundleTotalSalesTooltipId = "bundle-total-sales-tooltip";
 
@@ -129,6 +130,7 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
 export default function BundlesHome() {
   const data = useLoaderData<typeof loader>();
   const navigation = useNavigation();
+  const [isBundleSalesTooltipVisible, setBundleSalesTooltipVisible] = useState(false);
   const isLoading = navigation.state === "loading";
 
   return (
@@ -168,18 +170,47 @@ export default function BundlesHome() {
               <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="13" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M6 2.8v3M14 2.8v3M3 8h14" fill="none" stroke="currentColor" strokeWidth="1.5"/></svg>
               <span>30 days</span>
             </div>
-            <s-clickable
-              href={buildBundleTotalSalesReportUrl()}
-              target="_top"
-              accessibilityLabel="Bundle total sales, view report"
-              interestFor={bundleTotalSalesTooltipId}
+            <div
+              className={styles.metricLinkContainer}
+              onMouseEnter={() => setBundleSalesTooltipVisible(true)}
+              onMouseLeave={() => setBundleSalesTooltipVisible(false)}
+              onFocusCapture={() => setBundleSalesTooltipVisible(true)}
+              onBlurCapture={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setBundleSalesTooltipVisible(false);
+                }
+              }}
+              onKeyDownCapture={(event) => {
+                if (event.key === "Escape") setBundleSalesTooltipVisible(false);
+              }}
             >
-              <strong className={styles.metricLabel}>Bundle total sales</strong>
-              <div className={styles.metricValueLine}>
-                <span className={styles.metricValue}>{formatShopCurrency(data.metrics.totalSales, data.metrics.currencyCode)}</span>
-                <Sparkline values={data.metrics.daily.map((day) => day.sales)} label="Daily bundle sales over the last 30 days" />
+              <s-clickable
+                href={buildBundleTotalSalesReportUrl()}
+                target="_top"
+                accessibilityLabel="Bundle total sales, view report"
+                background={isBundleSalesTooltipVisible ? "subdued" : "transparent"}
+                border="none"
+                borderRadius="base"
+                padding="none"
+                aria-describedby={bundleTotalSalesTooltipId}
+              >
+                <strong className={styles.metricLabel}>Bundle total sales</strong>
+                <div className={styles.metricValueLine}>
+                  <span className={styles.metricValue}>{formatShopCurrency(data.metrics.totalSales, data.metrics.currencyCode)}</span>
+                  <Sparkline values={data.metrics.daily.map((day) => day.sales)} label="Daily bundle sales over the last 30 days" />
+                </div>
+              </s-clickable>
+              <div
+                id={bundleTotalSalesTooltipId}
+                className={styles.metricTooltip}
+                role="tooltip"
+                hidden={!isBundleSalesTooltipVisible}
+              >
+                <strong className={styles.metricTooltipTitle}>Bundle total sales</strong>
+                <span className={styles.metricTooltipDescription}>Total amount customers spent on bundles, factoring in all costs</span>
+                <code className={styles.metricTooltipFormula}>Total sales = net sales + additional fees + duties + shipping charges + taxes</code>
               </div>
-            </s-clickable>
+            </div>
             <div className={styles.metricTile}>
               <strong className={styles.metricLabel}>Bundle orders</strong>
               <div className={styles.metricValueLine}>
@@ -204,11 +235,6 @@ export default function BundlesHome() {
               ) : <s-text color="subdued">No data</s-text>}
             </div>
           </section>
-          <s-tooltip id={bundleTotalSalesTooltipId}>
-            <s-paragraph fontWeight="bold">Bundle total sales</s-paragraph>
-            <s-paragraph>Total amount customers spent on bundles, factoring in all costs</s-paragraph>
-            <s-paragraph fontSize="small"><code>Total sales = net sales + additional fees + duties + shipping charges + taxes</code></s-paragraph>
-          </s-tooltip>
           </s-box>
           <p className={styles.metricsNote}><s-text color="subdued">Figures cover the last 30 days and are gross of refunds.</s-text></p>
         </>
