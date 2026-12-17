@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { Link, useBlocker, useFetcher, useNavigate, useRevalidator } from "react-router";
+import { shopifyAdminProductLink } from "../utils/admin-product-navigation";
 import type {
   BundleDraftComponent,
   BundleDraftPreview,
@@ -45,6 +46,7 @@ interface Props {
   /** Initial "Combine options with matching names" toggle state. */
   initialCombineOptions?: boolean;
   productAdminUrl?: string;
+  productId?: string;
   eligible: boolean;
   ineligibilityReason: string | null;
   /** Edit mode only: current publishing state for the Publishing card. */
@@ -112,6 +114,7 @@ export function BundleEditor({
   initialComponents,
   initialCombineOptions = false,
   productAdminUrl,
+  productId,
   eligible,
   ineligibilityReason,
   publishing,
@@ -187,19 +190,13 @@ export function BundleEditor({
       return;
     }
     if (!actionData.productId) return;
-    const intent = shopify.intents.invoke;
-    if (!intent) {
+    const productUrl = shopifyAdminProductLink(actionData.productId);
+    if (!productUrl) {
       setLocalError("The bundle was created. Open it in Shopify admin to set its price and status.");
       return;
     }
-    void intent(`edit:${actionData.productId}`).catch((error: unknown) => {
-      setLocalError(
-        error instanceof Error
-          ? `The bundle was created, but Shopify admin could not be opened: ${error.message}`
-          : "The bundle was created, but Shopify admin could not be opened.",
-      );
-    });
-  }, [actionData, currentSnapshot, mode, shopify]);
+    window.open(productUrl, "_top");
+  }, [actionData, currentSnapshot, mode]);
 
   // Refresh the publishing card after publish/unpublish actions finish.
   useEffect(() => {
@@ -463,7 +460,7 @@ export function BundleEditor({
         Discard
       </s-button>}
       {mode === "edit" && productAdminUrl && (
-        <s-button slot="secondary-actions" href={productAdminUrl} target="_top" disabled={isSaving}>
+        <s-button slot="secondary-actions" href={shopifyAdminProductLink(productId) ?? productAdminUrl} target="_top" disabled={isSaving}>
           View product in Shopify admin
         </s-button>
       )}
@@ -479,7 +476,7 @@ export function BundleEditor({
       {mode === "create" && actionData?.ok && actionData.redirectUrl && localError && (
         <s-banner tone="info" heading="Bundle created">
           {localError}{" "}
-          <a href={actionData.redirectUrl} target="_top">Open product in Shopify admin</a>
+          <a href={shopifyAdminProductLink(actionData.productId) ?? actionData.redirectUrl} target="_top">Open product in Shopify admin</a>
         </s-banner>
       )}
       {serverErrors && (

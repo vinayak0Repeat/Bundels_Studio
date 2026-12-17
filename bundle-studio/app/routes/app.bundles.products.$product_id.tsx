@@ -2,6 +2,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import { redirect, useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import { getBundleRecord } from "../services/bundle-records.server";
+import { shopifyAdminProductLink } from "../utils/admin-product-navigation";
 
 function numericProductId(value: string | undefined): string | null {
   if (!value) return null;
@@ -23,7 +24,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   const productGid = `gid://shopify/Product/${id}`;
   const record = await getBundleRecord(session.shop, productGid);
   if (record) return redirect(`/app/bundles/${id}`);
-  return { productAdminUrl: `https://admin.shopify.com/store/${encodeURIComponent(session.shop.replace(/\.myshopify\.com$/i, ""))}/products/${id}` };
+  return { productAdminUrl: shopifyAdminProductLink(id)! };
 }
 
 export default function ProductConfigurationEditRoute() {

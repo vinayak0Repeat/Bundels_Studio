@@ -327,6 +327,7 @@ export default function EditBundleRoute() {
       stockMismatch={data.stockMismatch}
       initialCombineOptions={data.combineOptions}
       productAdminUrl={data.adminUrl}
+      productId={data.productId}
       eligible={data.eligibility.eligible}
       ineligibilityReason={data.eligibility.ineligibilityReason}
       publishing={data.publishing}
