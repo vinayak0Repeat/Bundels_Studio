@@ -4,7 +4,6 @@ export interface QuantityOptionData {
 }
 
 export interface BundleComponentData {
-  id: string;
   quantity: number | null;
   quantityOption: QuantityOptionData | null;
   componentProduct: {
@@ -29,6 +28,30 @@ export interface ComponentSummary {
   optionTexts: string[];
 }
 
+export const bundleProductConfigurationQuery = `#graphql
+  query BundleStudioProductConfiguration($id: ID!) {
+    product(id: $id) {
+      id
+      title
+      bundleComponents(first: 100) {
+        nodes {
+          quantity
+          quantityOption { name values { name quantity } }
+          componentProduct {
+            id title
+            featuredMedia { preview { image { url } } }
+          }
+          componentVariantsCount { count }
+          optionSelections {
+            componentOption { name }
+            parentOption { name }
+            values { value selectionStatus }
+          }
+        }
+      }
+    }
+  }`;
+
 export function quantityOptionText(option: QuantityOptionData): string {
   return `Quantity option: ${option.values.map(({ name }) => name).join(", ")}`;
 }
@@ -36,7 +59,7 @@ export function quantityOptionText(option: QuantityOptionData): string {
 export function summarizeBundleComponents(
   components: BundleComponentData[],
 ): ComponentSummary[] {
-  return components.map((component) => {
+  return components.map((component, index) => {
     const selectedByParentOption = new Map<string, string[]>();
     for (const selection of component.optionSelections) {
       const selectedValues = selection.values
@@ -50,7 +73,7 @@ export function summarizeBundleComponents(
 
     const count = component.componentVariantsCount?.count;
     return {
-      key: component.id,
+      key: `${component.componentProduct.id}:${index}`,
       title: component.componentProduct.title,
       imageUrl:
         component.componentProduct.featuredMedia?.preview?.image?.url ?? null,

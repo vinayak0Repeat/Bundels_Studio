@@ -1,7 +1,11 @@
 import "@shopify/ui-extensions/preact";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { summarizeBundleComponents, type BundleComponentData } from "./bundle-summary";
+import {
+  bundleProductConfigurationQuery,
+  summarizeBundleComponents,
+  type BundleComponentData,
+} from "./bundle-summary";
 
 interface ProductResult {
   id: string;
@@ -27,30 +31,7 @@ function BundledProductsCard() {
       return () => { active = false; };
     }
     shopify.query<{ product?: ProductResult | null }>(
-      `#graphql
-        query BundleStudioProductConfiguration($id: ID!) {
-          product(id: $id) {
-            id
-            title
-            bundleComponents(first: 100) {
-              nodes {
-                id
-                quantity
-                quantityOption { name values { name quantity } }
-                componentProduct {
-                  id title
-                  featuredMedia { preview { image { url } } }
-                }
-                componentVariantsCount { count }
-                optionSelections {
-                  componentOption { name }
-                  parentOption { name }
-                  values { value selectionStatus }
-                }
-              }
-            }
-          }
-        }`,
+      bundleProductConfigurationQuery,
       { variables: { id: productId } },
     ).then((result) => {
       if (!active) return;

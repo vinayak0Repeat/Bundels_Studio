@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { Kind, parse } from "graphql";
 import {
+  bundleProductConfigurationQuery,
   normalizeProductId,
   quantityOptionText,
   resolveVariantComponents,
@@ -9,7 +11,6 @@ import {
 describe("Phase 4 bundled product summaries", () => {
   it("shows a fixed quantity and the selected component option values", () => {
     const [component] = summarizeBundleComponents([{
-      id: "row-1",
       quantity: 2,
       quantityOption: null,
       componentProduct: { id: "product-1", title: "Snowboard" },
@@ -29,6 +30,28 @@ describe("Phase 4 bundled product summaries", () => {
       variantText: "4 variants",
       optionTexts: ["Board color: Blue"],
     });
+    expect(component.key).toBe("product-1:0");
+  });
+
+  it("does not request an id field from ProductBundleComponent", () => {
+    const document = parse(bundleProductConfigurationQuery);
+    const operation = document.definitions.find((definition) => definition.kind === Kind.OPERATION_DEFINITION);
+    if (!operation || operation.kind !== Kind.OPERATION_DEFINITION) throw new Error("Product query is missing");
+    const field = (selectionSet: typeof operation.selectionSet, name: string) => selectionSet.selections
+      .find((selection) => selection.kind === Kind.FIELD && selection.name.value === name);
+    const product = field(operation.selectionSet, "product");
+    if (!product || product.kind !== Kind.FIELD) throw new Error("Product selection is missing");
+    const components = field(product.selectionSet!, "bundleComponents");
+    if (!components || components.kind !== Kind.FIELD) throw new Error("Bundle component selection is missing");
+    const nodes = field(components.selectionSet!, "nodes");
+    if (!nodes || nodes.kind !== Kind.FIELD) throw new Error("Bundle component nodes selection is missing");
+    const componentFields = nodes.selectionSet!.selections
+      .filter((selection) => selection.kind === Kind.FIELD)
+      .map((selection) => selection.name.value);
+    expect(componentFields).not.toContain("id");
+    expect(componentFields).toContain("componentProduct");
+    expect(componentFields).toContain("quantity");
+    expect(componentFields).toContain("optionSelections");
   });
 
   it("describes quantity options by their displayed values", () => {
